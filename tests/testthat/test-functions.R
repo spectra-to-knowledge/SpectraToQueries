@@ -1308,3 +1308,78 @@ testthat::test_that("SKELETON labels are trimmed before grouping", {
   testthat::expect_setequal(res$skeleton, c("A", "B"))
   testthat::expect_equal(res$mcc, c(1, 1), tolerance = 1e-12)
 })
+
+testthat::test_that("extract_feature_matrix drops non-positive rounded ions and avoids scientific notation", {
+  # F-NEW-01: dalton = 0, ppm = 0 retains near-precursor peaks -> 0_nl
+  res_zero_tol <- suppressMessages(spectra_to_queries(
+    make_miadb_subset(),
+    export = NULL,
+    dalton = 0,
+    ppm = 0,
+    ions_max = 3L
+  ))
+  testthat::expect_identical(res_zero_tol, empty_query_table())
+
+  # decimals = 0L with < 0.5 Da neutral loss rounds to 0 -> must be dropped
+  df_dec0 <- make_spectra_df(
+    c("A", "A", "B", "B"),
+    list(c(100.0, 299.8), c(100.0, 299.8), c(200.0, 250.0), c(200.0, 260.0)),
+    list(c(80, 100), c(70, 100), c(90, 100), c(85, 100)),
+    precursorMz = rep(300.0, 4L)
+  )
+  res_dec0 <- suppressMessages(spectra_to_queries(
+    df_dec0,
+    export = NULL,
+    decimals = 0L,
+    n_skel_min = 2L,
+    n_spec_min = 2L
+  ))
+  testthat::expect_identical(sort(res_dec0$skeleton), c("A", "B"))
+  testthat::expect_equal(res_dec0$mcc, c(1, 1), tolerance = 1e-12)
+  testthat::expect_false(any(grepl(
+    "\\b0_(frag|nl)\\b",
+    res_dec0$combined_ions
+  )))
+
+  # 0.0 m/z peak in input spectrum -> rounded 0_frag must be dropped
+  df_zmz <- make_spectra_df(
+    c("A", "A", "B", "B"),
+    list(c(0.0, 100.0), c(0.0, 100.0), c(200.0, 250.0), c(200.0, 260.0)),
+    list(c(80, 100), c(70, 100), c(90, 100), c(85, 100)),
+    precursorMz = rep(300.0, 4L)
+  )
+  res_zmz <- suppressMessages(spectra_to_queries(
+    df_zmz,
+    export = NULL,
+    n_skel_min = 2L,
+    n_spec_min = 2L
+  ))
+  testthat::expect_identical(sort(res_zmz$skeleton), c("A", "B"))
+  testthat::expect_equal(res_zmz$mcc, c(1, 1), tolerance = 1e-12)
+  testthat::expect_false(any(grepl("\\b0_(frag|nl)\\b", res_zmz$combined_ions)))
+
+  # Small positive feature (0.0001 Da) must format as 0.0001_nl, not 1e-04_nl
+  df_sci <- make_spectra_df(
+    c("A", "A"),
+    list(c(100.0, 299.9999), c(100.0, 299.9999)),
+    list(c(80, 100), c(70, 100)),
+    precursorMz = rep(300.0, 2L)
+  )
+  sp_nl <- Spectra::Spectra(df_sci) |>
+    Spectra::neutralLoss(Spectra::PrecursorMzParam(
+      filterPeaks = "abovePrecursor",
+      msLevel = 2L,
+      tolerance = 0,
+      ppm = 0
+    )) |>
+    normalize_and_filter_spectra(0)
+  mat_nl <- extract_feature_matrix(
+    sp_nl,
+    suffix = "nl",
+    dalton = 0,
+    ppm = 0,
+    decimals = 4L,
+    n_spec_min = 2L
+  )
+  testthat::expect_identical(colnames(mat_nl), c("0.0001_nl", "200_nl"))
+})

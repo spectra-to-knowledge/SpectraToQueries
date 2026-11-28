@@ -72,11 +72,12 @@ extract_feature_matrix <- function(
     decimals = decimals,
     n_spec_min = n_spec_min
   )
-  colnames(mat) <- sprintf(
-    "%s_%s",
-    round(as.numeric(colnames(mat)), decimals),
-    suffix
-  )
+  rounded_mzs <- round(as.numeric(colnames(mat)), decimals)
+  keep <- is.finite(rounded_mzs) & rounded_mzs > 0
+  mat <- mat[, keep, drop = FALSE]
+  if (ncol(mat) > 0L) {
+    colnames(mat) <- sprintf("%s_%s", fmt_num(rounded_mzs[keep]), suffix)
+  }
   mat
 }
 
