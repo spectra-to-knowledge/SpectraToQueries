@@ -79,8 +79,11 @@ Coefficient (MCC), together with ready-to-run MassQL queries.
 For each skeleton class with at least \code{n_skel_min} spectra, the pipeline:
 \enumerate{
 \item Normalizes MS2 intensities, removes sub-threshold and non-positive
-neutral-loss peaks, and aligns m/z values across spectra using
-intensity-weighted consensus centroids within \code{dalton + mz * ppm / 1e6}.
+neutral-loss peaks (spectra without a finite positive \code{precursorMz} keep
+fragments and are excluded from neutral-loss matching), aligns m/z values
+across spectra using intensity-weighted consensus centroids within
+\code{dalton + mz * ppm / 1e6}, and drops non-positive rounded candidate
+features.
 \item Evaluates candidate fragment and neutral-loss centroids against the input
 spectra after \code{intensity_min} filtering only. A neutral loss \code{nl} matches
 a peak within \code{dalton} (or \code{nl * ppm / 1e6} when \code{dalton == 0}) of

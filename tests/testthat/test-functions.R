@@ -1309,7 +1309,7 @@ testthat::test_that("SKELETON labels are trimmed before grouping", {
   testthat::expect_equal(res$mcc, c(1, 1), tolerance = 1e-12)
 })
 
-testthat::test_that("extract_feature_matrix drops non-positive rounded ions and avoids scientific notation", {
+testthat::test_that("feature matrix drops <= 0 ions and scientific fmt", {
   # F-NEW-01: dalton = 0, ppm = 0 retains near-precursor peaks -> 0_nl
   res_zero_tol <- suppressMessages(spectra_to_queries(
     make_miadb_subset(),

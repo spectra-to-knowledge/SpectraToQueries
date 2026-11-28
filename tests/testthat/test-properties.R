@@ -642,7 +642,7 @@ testthat::test_that("error paths cover check_num and MassQL parser", {
   }
 })
 
-testthat::test_that("boundary guards cover MCC, empty hits, mixed OR, and zero counts", {
+testthat::test_that("boundary guards cover MCC, empty hits, mixed OR", {
   # NA propagation in calc_mcc_vec
   testthat::expect_identical(
     calc_mcc_vec(c(3, NA_real_), c(0, 0), 3, 6),
@@ -692,7 +692,7 @@ testthat::test_that("boundary guards cover MCC, empty hits, mixed OR, and zero c
     list()
   )
 
-  # select_forward_mrmr_ions handles empty remaining and zero-TP active conjunctions
+  # select_forward_mrmr_ions handles empty remaining and zero-TP conjunctions
   sub_mat <- matrix(
     c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE),
     nrow = 4L,

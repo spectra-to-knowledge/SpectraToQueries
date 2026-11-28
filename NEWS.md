@@ -11,12 +11,29 @@
 ## Bug fixes
 
 - Spectra without a `TITLE` are no longer dropped during preprocessing.
+- `SKELETON` labels are trimmed of leading/trailing whitespace before grouping.
+- `intensity_min` evaluation matches MassQL `INTENSITYPERCENT`
+  (`> min(intensity_min, 99)`).
+- Rounded candidate fragment and neutral-loss features `<= 0` are dropped before
+  evaluation (avoiding `0_nl` / `0_frag` errors at `dalton = 0, ppm = 0` or
+  `decimals = 0L`), and feature names avoid scientific notation.
+- Non-finite `precursorMz` values and non-finite peak m/z or intensity entries
+  no longer fail during preprocessing, normalization, harmonization, or matrix
+  construction; spectra without a finite positive `precursorMz` still contribute
+  fragment (`_frag`) candidates and matches.
 - `to_massql()` raises `stq_input_error` on malformed or non-positive ion tokens
   instead of dropping them.
 - `MS2PROD` `TOLERANCEMZ` values are rounded up to 1e-6 Da so the emitted window
   contains the window used to compute MCC (bundled reference queries: 20
   tolerances +1e-6 Da; MCC and ion combinations unchanged).
 - `decimals`, `ions_max`, `n_skel_min`, and `n_spec_min` must be whole numbers.
+
+## Performance
+
+- Vectorized incremental mRMR scoring and `rowsum()` group counting in candidate
+  selection.
+- Indexed fragment and neutral-loss peak matching with `findInterval()` in
+  `precompute_ion_hits()`.
 
 ## Documentation
 

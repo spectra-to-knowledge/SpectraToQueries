@@ -18,6 +18,12 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
   search, MassQL translation and Boolean simplification (`to_massql`), input
   validation, non-`MsBackendMgf` backends (`MsBackendDataFrame`), and full
   `spectra_to_queries()` execution.
+- `tests/testthat/test-properties.R`: Embedded MIADB golden-table checks, closed
+  tolerance boundary tests, round-trip/idempotence/permutation/ monotonicity
+  property tests, and parser/scoring error-path tests.
+- `tests/testthat/helper-spectra.R`: Shared synthetic spectrum builders and
+  bundled MIADB dataset loaders (`make_spectra_df()`, `load_miadb_df()`,
+  `make_miadb_subset()`).
 
 ## Testing Conventions
 

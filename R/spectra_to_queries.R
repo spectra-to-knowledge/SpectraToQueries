@@ -12,9 +12,15 @@ normalize_and_filter_spectra <- function(sp, intensity_min) {
 #' @keywords internal
 #' @noRd
 filter_precursor_peaks_finite <- function(dalton, ppm) {
-  function(x, precursorMz, ...) {
-    if (nrow(x) > 0L && is.finite(precursorMz) && precursorMz > 0) {
-      cutoff <- precursorMz - mz_tolerance(precursorMz, dalton, ppm)
+  function(x, ...) {
+    prec_mz <- list(...)[["precursorMz"]]
+    if (
+      nrow(x) > 0L &&
+        !is.null(prec_mz) &&
+        is.finite(prec_mz) &&
+        prec_mz > 0
+    ) {
+      cutoff <- prec_mz - mz_tolerance(prec_mz, dalton, ppm)
       x <- x[is.finite(x[, 1L]) & x[, 1L] < cutoff, , drop = FALSE]
     }
     x
@@ -102,8 +108,11 @@ extract_feature_matrix <- function(
 #' @details
 #' For each skeleton class with at least `n_skel_min` spectra, the pipeline:
 #' 1. Normalizes MS2 intensities, removes sub-threshold and non-positive
-#'    neutral-loss peaks, and aligns m/z values across spectra using
-#'    intensity-weighted consensus centroids within `dalton + mz * ppm / 1e6`.
+#'    neutral-loss peaks (spectra without a finite positive `precursorMz` keep
+#'    fragments and are excluded from neutral-loss matching), aligns m/z values
+#'    across spectra using intensity-weighted consensus centroids within
+#'    `dalton + mz * ppm / 1e6`, and drops non-positive rounded candidate
+#'    features.
 #' 2. Evaluates candidate fragment and neutral-loss centroids against the input
 #'    spectra after `intensity_min` filtering only. A neutral loss `nl` matches
 #'    a peak within `dalton` (or `nl * ppm / 1e6` when `dalton == 0`) of
