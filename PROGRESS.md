@@ -85,12 +85,12 @@ executable MassQL queries (`QUERY scaninfo(MS2DATA) WHERE ...`).
 
 ### Roadmap (DRAFT --- derived from repository goal and gap analysis)
 
-  | Milestone | Scope                                                                     | Depends On | Status      |
-  | ---       | ---                                                                       | ---        | ---         |
-  | M1        | Boundary and scientific correctness (`G01`–`G04`)                         | —          | in progress |
-  | M2        | Branch coverage and documentation synchronization (`G05`–`G07`)           | M1         | in progress |
-  | M3        | Domain decisions (`OQ-A`–`OQ-E`) and live MassQL differential check       | M2         | blocked     |
-  | M4        | First tagged release `0.1.0` (`CITATION.cff`, `codemeta.json`, lifecycle) | M3         | blocked     |
+  | Milestone | Scope                                                                     | Depends On | Status  |
+  | ---       | ---                                                                       | ---        | ---     |
+  | M1        | Boundary and scientific correctness (`G01`–`G04`)                         | —          | done    |
+  | M2        | Branch coverage and documentation synchronization (`G05`–`G07`)           | M1         | done    |
+  | M3        | Domain decisions (`OQ-A`–`OQ-E`) and live MassQL differential check       | M2         | blocked |
+  | M4        | First tagged release `0.1.0` (`CITATION.cff`, `codemeta.json`, lifecycle) | M3         | blocked |
 
 ## 2. Gap Ledger
 
@@ -99,51 +99,63 @@ Baseline coverage ledger covers all 72 files enumerated via `git ls-files` at
 `data/`: 4 `.rda`/`.tsv` + 2 `.mgf`, `data-raw/`: 1, `.github/`: 11,
 docs/config: 28).
 
-  | ID   | Type              | Location                                                                         | Evidence                                                                                                                                                                                                    | Blocks | Status      | Commit |
-  | ---  | ---               | ---                                                                              | ---                                                                                                                                                                                                         | ---    | ---         | ---    |
-  | G01  | FINDING           | `R/spectra_to_queries.R:60-81`                                                   | `dalton = 0, ppm = 0` on `mia_spectra_df`, `decimals = 0L` with `< 0.5` Da NL, and `0.0` m/z peaks emit `0_nl`/`0_frag` and fail `parse_query_ions()`; `sprintf("%s_%s", ...)` can emit scientific notation | M1     | todo        | —      |
-  | G02  | FINDING           | `R/spectra_to_queries.R:27-31`                                                   | `Spectra::filterPrecursorPeaks(..., mz = ">=")` turns peaks into `(NA, NA)` when `precursorMz` is `NA`/`Inf`/`NaN`, crashing `normalize_peaks()`                                                            | M1     | todo        | —      |
-  | G03  | FINDING           | `R/normalize_peaks.R:11-15`, `R/harmonize_mzs.R:54-71`                           | Non-finite peak intensity crashes `normalize_peaks()`; `NA` peak m/z crashes `harmonize_mzs()` subscript assignment                                                                                         | M1     | todo        | —      |
-  | G04  | FINDING           | `R/create_matrix.R:35,43-63`                                                     | Non-finite intensities produce `<NA>` columns in fast path and propagate `NA` into `filter_matrix()` / `colSums()`                                                                                          | M1     | todo        | —      |
-  | G05  | INCOMPLETE / SLOP | `R/mcc.R:19`, `R/query_hits.R`, `R/select_candidates.R`, `R/to_massql.R:223,245` | 10 reachable boundary branches uncovered (99.02% cov); `R/to_massql.R:244-246` unreachable after `parse_massql_dnf()`                                                                                       | M2     | todo        | —      |
-  | G06  | MISSING           | `TESTING.md`, `NEWS.md`, `R/spectra_to_queries.R`                                | `TESTING.md` omits `test-properties.R` and `helper-spectra.R`; `NEWS.md` omits `6919b47` and `G01`–`G04`; `?spectra_to_queries` omits non-positive drop and missing-`precursorMz` rules                     | M2     | todo        | —      |
-  | G07  | MISSING           | `PROGRESS.md`, `.Rbuildignore`                                                   | Add single tracking ledger `PROGRESS.md` and exclude from build tarball in C-sorted `.Rbuildignore`                                                                                                         | M1–M2  | in progress | —      |
-  | OQ-A | DEBT-OTHER        | `R/to_massql.R:256-266`                                                          | `" ; "` multi-query separator vs MassQL batch `\|\|\|` (`AUDIT.md` OQ3)                                                                                                                                     | M3     | blocked     | —      |
-  | OQ-B | DEBT-OTHER        | `R/select_candidates.R:6`                                                        | Empirical `mrmr_redundancy_weight = 0.3` lacks derivation/sensitivity test (`AUDIT.md` OQ4)                                                                                                                 | M3     | blocked     | —      |
-  | OQ-C | DEBT-OTHER        | `R/refine_feature_mzs.R:53`                                                      | `max(0, intensity) + 1` centroid weighting keeps zero-intensity peaks (`AUDIT.md` OQ5)                                                                                                                      | M3     | blocked     | —      |
-  | OQ-D | DEBT-OTHER        | `R/spectra_to_queries.R:239-267,295`                                             | Discovery normalizes after precursor removal; evaluation normalizes to raw base peak (`AUDIT.md` OQ7)                                                                                                       | M3     | blocked     | —      |
-  | OQ-E | DEBT-OTHER        | `R/query_hits.R:12-31`                                                           | `INTENSITYPERCENT` uses `> threshold`; pipeline keeps `>=` in discovery (`AUDIT.md` OQ2)                                                                                                                    | M3     | blocked     | —      |
+  | ID   | Type              | Location                                                                         | Evidence                                                                                                                                                                                                    | Blocks | Status  | Commit               |
+  | ---  | ---               | ---                                                                              | ---                                                                                                                                                                                                         | ---    | ---     | ---                  |
+  | G01  | FINDING           | `R/spectra_to_queries.R:60-81`                                                   | `dalton = 0, ppm = 0` on `mia_spectra_df`, `decimals = 0L` with `< 0.5` Da NL, and `0.0` m/z peaks emit `0_nl`/`0_frag` and fail `parse_query_ions()`; `sprintf("%s_%s", ...)` can emit scientific notation | M1     | done    | `ccd64d2`            |
+  | G02  | FINDING           | `R/spectra_to_queries.R:27-31`                                                   | `Spectra::filterPrecursorPeaks(..., mz = ">=")` turns peaks into `(NA, NA)` when `precursorMz` is `NA`/`Inf`/`NaN`, crashing `normalize_peaks()`                                                            | M1     | done    | `be64350`, `c36b446` |
+  | G03  | FINDING           | `R/normalize_peaks.R:11-15`, `R/harmonize_mzs.R:54-71`                           | Non-finite peak intensity crashes `normalize_peaks()`; `NA` peak m/z crashes `harmonize_mzs()` subscript assignment                                                                                         | M1     | done    | `be64350`            |
+  | G04  | FINDING           | `R/create_matrix.R:35,43-63`                                                     | Non-finite intensities produce `<NA>` columns in fast path and propagate `NA` into `filter_matrix()` / `colSums()`                                                                                          | M1     | done    | `be64350`            |
+  | G05  | INCOMPLETE / SLOP | `R/mcc.R:19`, `R/query_hits.R`, `R/select_candidates.R`, `R/to_massql.R:223,245` | 10 reachable boundary branches uncovered (99.02% cov); `R/to_massql.R:244-246` unreachable after `parse_massql_dnf()`                                                                                       | M2     | done    | `c575999`            |
+  | G06  | MISSING           | `TESTING.md`, `NEWS.md`, `R/spectra_to_queries.R`                                | `TESTING.md` omits `test-properties.R` and `helper-spectra.R`; `NEWS.md` omits `6919b47` and `G01`–`G04`; `?spectra_to_queries` omits non-positive drop and missing-`precursorMz` rules                     | M2     | done    | `c36b446`            |
+  | G07  | MISSING           | `PROGRESS.md`, `.Rbuildignore`                                                   | Add single tracking ledger `PROGRESS.md` and exclude from build tarball in C-sorted `.Rbuildignore`                                                                                                         | M1–M2  | done    | `3998e76`            |
+  | OQ-A | DEBT-OTHER        | `R/to_massql.R:256-266`                                                          | `" ; "` multi-query separator vs MassQL batch `\|\|\|` (`AUDIT.md` OQ3)                                                                                                                                     | M3     | blocked | —                    |
+  | OQ-B | DEBT-OTHER        | `R/select_candidates.R:6`                                                        | Empirical `mrmr_redundancy_weight = 0.3` lacks derivation/sensitivity test (`AUDIT.md` OQ4)                                                                                                                 | M3     | blocked | —                    |
+  | OQ-C | DEBT-OTHER        | `R/refine_feature_mzs.R:53`                                                      | `max(0, intensity) + 1` centroid weighting keeps zero-intensity peaks (`AUDIT.md` OQ5)                                                                                                                      | M3     | blocked | —                    |
+  | OQ-D | DEBT-OTHER        | `R/spectra_to_queries.R:239-267,295`                                             | Discovery normalizes after precursor removal; evaluation normalizes to raw base peak (`AUDIT.md` OQ7)                                                                                                       | M3     | blocked | —                    |
+  | OQ-E | DEBT-OTHER        | `R/query_hits.R:12-31`                                                           | `INTENSITYPERCENT` uses `> threshold`; pipeline keeps `>=` in discovery (`AUDIT.md` OQ2)                                                                                                                    | M3     | blocked | —                    |
 
 ## 3. Slice Log
 
-  | Slice   | Goal                                                                     | Acceptance Criteria                                                                                   | Tests Added | Docs Updated                   | Gates Passed | Commit(s) |
-  | ---     | ---                                                                      | ---                                                                                                   | ---         | ---                            | ---          | ---       |
-  | Slice 0 | Initialize `PROGRESS.md` and `.Rbuildignore` (`G07`)                     | C-sorted `.Rbuildignore`, clean `panache` and `prek`                                                  | —           | `PROGRESS.md`, `.Rbuildignore` | pending      | —         |
-  | Slice 1 | Drop non-positive rounded features and avoid scientific notation (`G01`) | `dalton = 0, ppm = 0`, `decimals = 0L`, `0.0` m/z, and `0.0001` Da cases pass; golden MIADB unchanged | planned     | planned                        | pending      | —         |
-  | Slice 2 | Handle non-finite `precursorMz` and peak values (`G02`–`G04`)            | `NA`/`Inf`/`NaN` `precursorMz` and peak values pass without crashes; golden MIADB unchanged           | planned     | planned                        | pending      | —         |
-  | Slice 3 | Cover remaining boundary branches and drop dead DNF guard (`G05`)        | Dead guard removed; reachable branches covered (`covr` > 99.5%)                                       | planned     | planned                        | pending      | —         |
-  | Slice 4 | Sync docs, changelog, roxygen, and final metrics (`G06`)                 | `roxygenise()`, `spelling`, `R CMD check`, all static/test/coverage gates green                       | planned     | planned                        | pending      | —         |
+  | Slice   | Goal                                                                     | Acceptance Criteria                                                                                   | Tests Added                                                                            | Docs Updated                                                                                  | Gates Passed                                                                                                                            | Commit(s) |
+  | ---     | ---                                                                      | ---                                                                                                   | ---                                                                                    | ---                                                                                           | ---                                                                                                                                     | ---       |
+  | Slice 0 | Initialize `PROGRESS.md` and `.Rbuildignore` (`G07`)                     | C-sorted `.Rbuildignore`, clean `panache` and `prek`                                                  | —                                                                                      | `PROGRESS.md`, `.Rbuildignore`                                                                | `panache`, `prek`                                                                                                                       | `3998e76` |
+  | Slice 1 | Drop non-positive rounded features and avoid scientific notation (`G01`) | `dalton = 0, ppm = 0`, `decimals = 0L`, `0.0` m/z, and `0.0001` Da cases pass; golden MIADB unchanged | `test-functions.R` (`feature matrix drops <= 0 ions and scientific fmt`)               | `R/spectra_to_queries.R`, `NEWS.md`                                                           | `air`, `jarl`, `prek`, `testthat` (`functions`: 501, `properties`: 44)                                                                  | `ccd64d2` |
+  | Slice 2 | Handle non-finite `precursorMz` and peak values (`G02`–`G04`)            | `NA`/`Inf`/`NaN` `precursorMz` and peak values pass without crashes; golden MIADB unchanged           | `test-functions.R` (`pipeline handles non-finite precursorMz and peak values`)         | `R/spectra_to_queries.R`, `NEWS.md`                                                           | `air`, `jarl`, `prek`, `testthat` (`584` pass)                                                                                          | `be64350` |
+  | Slice 3 | Cover remaining boundary branches and drop dead DNF guard (`G05`)        | Dead guard removed; reachable branches covered (`covr` = 100.00%)                                     | `test-properties.R` (`boundary guards cover MCC, empty hits, mixed OR`)                | —                                                                                             | `air`, `jarl`, `prek`, `covr` (100.00%), `testthat` (`594` pass)                                                                        | `c575999` |
+  | Slice 4 | Sync docs, changelog, roxygen, and final metrics (`G06`)                 | `roxygenise()`, `spelling`, `R CMD check`, all static/test/coverage gates green                       | —                                                                                      | `R/spectra_to_queries.R`, `man/spectra_to_queries.Rd`, `TESTING.md`, `NEWS.md`, `PROGRESS.md` | `air`, `jarl`, `tombi`, `panache`, `lintr`, `spelling`, `testthat` (`594` pass), `covr` (100.00%), `prek`, `R CMD check` (`Status: OK`) | `c36b446` |
 
 ## 4. Metrics Before -> After
 
-Baseline recorded at `34fba77` on Apple Silicon macOS (R 4.6.2, `Spectra`
-1.22.2, `MsBackendMgf` 1.20.1, `testthat` 3.3.2, `covr` 3.6.5).
+Baseline recorded at `34fba77` and post-execution metrics recorded on `c36b446`
+on Apple Silicon macOS (R 4.6.2, `Spectra` 1.22.2, `MsBackendMgf` 1.20.1,
+`testthat` 3.3.2, `covr` 3.6.5).
 
-  | Metric                                        | Before (`34fba77`)                             | After   | Delta |
-  | ---                                           | ---                                            | ---     | ---   |
-  | Line coverage (`covr`)                        | 99.02% (11 uncovered lines)                    | pending | —     |
-  | 5-line clone overlap (`R/`)                   | 3.74% (54 / 1,443 code lines; 0 logic clones)  | pending | —     |
-  | 5-line clone overlap (`tests/testthat/`)      | 7.57% (148 / 1,956 code lines; golden vectors) | pending | —     |
-  | Cyclomatic complexity (`R/`, max / mean, n)   | 27 / 6.48 (n = 50)                             | pending | —     |
-  | Runtime `Imports` / `Suggests`                | 4 / 4                                          | pending | —     |
-  | `R CMD build` tarball size                    | 1,084,073 B (0 errors, 0 warnings, 0 notes)    | pending | —     |
-  | `testthat::test_local()`                      | 552 pass, 0 fail, 0 warn, 0 skip (29.8 s)      | pending | —     |
-  | MIADB raw / grouped timing (`MulticoreParam`) | 11.98 s (21 rows) / 11.93 s (17 rows)          | pending | —     |
+  | Metric                                        | Before (`34fba77`)                             | After (`c36b446`)                                                   | Delta                            |
+  | ---                                           | ---                                            | ---                                                                 | ---                              |
+  | Line coverage (`covr`)                        | 99.02% (11 uncovered lines)                    | 100.00% (0 uncovered lines)                                         | +0.98 pp (-11 uncovered)         |
+  | 5-line clone overlap (`R/`)                   | 3.74% (54 / 1,443 code lines; 0 logic clones)  | 4.33% (64 / 1,478 code lines; `air` arg wraps, 0 logic clones)      | +0.59 pp                         |
+  | 5-line clone overlap (`tests/testthat/`)      | 7.57% (148 / 1,956 code lines; golden vectors) | 7.21% (158 / 2,192 code lines)                                      | -0.36 pp                         |
+  | Cyclomatic complexity (`R/`, max / mean, n)   | 27 / 6.48 (n = 50)                             | 27 / 6.80 (n = 51)                                                  | +0 / +0.32 (+1 helper)           |
+  | Runtime `Imports` / `Suggests`                | 4 / 4                                          | 4 / 4                                                               | 0                                |
+  | `R CMD build` tarball size                    | 1,084,073 B (Status: OK)                       | 1,086,497 B (Status: OK)                                            | +2,424 B                         |
+  | `testthat::test_local()`                      | 552 pass, 0 fail, 0 warn, 0 skip (29.8 s)      | 594 pass, 0 fail, 0 warn, 0 skip (120.4 s)                          | +42 assertions                   |
+  | MIADB raw / grouped timing (`MulticoreParam`) | 11.98 s (21 rows) / 11.93 s (17 rows)          | 19.20 s (21 rows) / 13.72 s (17 rows)                               | load-dependent wall time         |
 
 ## 5. Behavior Changes
 
 Baseline golden tables (`data/interim/queries.tsv`, 21 rows;
-`data/interim/queries-grouped.tsv`, 17 rows) are preserved unchanged.
+`data/interim/queries-grouped.tsv`, 17 rows) and subset golden expectations in
+`tests/testthat/test-properties.R` are preserved unchanged.
+
+Non-golden crash-to-valid transitions:
+
+- `dalton = 0, ppm = 0` on `mia_spectra_df`, `decimals = 0L` with sub-0.5 Da
+  neutral losses, and `0.0` m/z peaks drop non-positive rounded features instead
+  of raising `stq_input_error` (`Malformed ion token(s): '0_nl'` / `'0_frag'`).
+- Spectra with `NA`/`Inf`/`NaN` `precursorMz` or non-finite peak m/z or
+  intensity values no longer error during preprocessing, normalization,
+  harmonization, or matrix construction; non-finite `precursorMz` spectra still
+  contribute `_frag` candidates and matches and are excluded from `_nl`.
 
 ## 6. API Changes and Migrations
 
