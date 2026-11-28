@@ -1383,3 +1383,112 @@ testthat::test_that("extract_feature_matrix drops non-positive rounded ions and 
   )
   testthat::expect_identical(colnames(mat_nl), c("0.0001_nl", "200_nl"))
 })
+
+testthat::test_that("pipeline handles non-finite precursorMz and peak values", {
+  # Partial NA / Inf / NaN precursorMz still contributes _frag ions (MCC = 1)
+  for (bad_prec in c(NA_real_, Inf, NaN)) {
+    df_p <- make_spectra_df(
+      c("A", "A", "B", "B"),
+      list(c(100, 150), c(100, 160), c(200, 250), c(200, 260)),
+      list(c(80, 100), c(70, 100), c(90, 100), c(85, 100)),
+      precursorMz = c(bad_prec, 300.0, bad_prec, 300.0)
+    )
+    res_p <- suppressMessages(spectra_to_queries(
+      df_p,
+      export = NULL,
+      n_skel_min = 2L,
+      n_spec_min = 2L
+    ))
+    testthat::expect_identical(sort(res_p$skeleton), c("A", "B"))
+    testthat::expect_equal(res_p$mcc, c(1, 1), tolerance = 1e-12)
+    testthat::expect_identical(
+      sort(res_p$combined_ions),
+      c("100_frag", "200_frag")
+    )
+  }
+
+  # All-NA precursorMz still discovers _frag ions and skips _nl
+  df_all_na <- make_spectra_df(
+    c("A", "A", "B", "B"),
+    list(c(100, 150), c(100, 160), c(200, 250), c(200, 260)),
+    list(c(80, 100), c(70, 100), c(90, 100), c(85, 100)),
+    precursorMz = rep(NA_real_, 4L)
+  )
+  res_all_na <- suppressMessages(spectra_to_queries(
+    df_all_na,
+    export = NULL,
+    n_skel_min = 2L,
+    n_spec_min = 2L
+  ))
+  testthat::expect_identical(sort(res_all_na$skeleton), c("A", "B"))
+  testthat::expect_equal(res_all_na$mcc, c(1, 1), tolerance = 1e-12)
+
+  # normalize_peaks ignores non-finite intensities
+  norm_fn <- normalize_peaks()
+  na_int_pks <- cbind(mz = c(100, 150, 200), intensity = c(NA_real_, 25, 50))
+  res_norm <- norm_fn(na_int_pks)
+  testthat::expect_true(is.na(res_norm[1L, 2L]))
+  testthat::expect_equal(res_norm[2L:3L, 2L], c(50, 100), tolerance = 1e-12)
+
+  all_nonfin <- cbind(mz = c(100, 200), intensity = c(NA_real_, Inf))
+  testthat::expect_identical(norm_fn(all_nonfin), all_nonfin)
+
+  # harmonize_mzs ignores NA peak m/z values without error
+  df_namz <- make_spectra_df(
+    c("A", "A"),
+    list(c(100.0, NA_real_, 200.0), c(100.002, 200.0)),
+    list(c(50.0, 50.0, 100.0), c(50.0, 100.0))
+  )
+  sp_namz <- harmonize_mzs(Spectra::Spectra(df_namz), dalton = 0.01, ppm = 30)
+  mzs_namz <- as.list(Spectra::mz(sp_namz))
+  testthat::expect_true(is.na(mzs_namz[[1L]][2L]))
+  testthat::expect_equal(
+    mzs_namz[[1L]][1L],
+    mzs_namz[[2L]][1L],
+    tolerance = 1e-12
+  )
+
+  # create_matrix drops non-finite entries in both fast and sparse paths
+  df_fast_na <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0), c(100.0, 200.0)),
+    list(c(NA_real_, 100.0), c(NA_real_, 50.0))
+  )
+  mat_fast_na <- create_matrix(Spectra::Spectra(df_fast_na), c("A", "B"))
+  testthat::expect_identical(colnames(mat_fast_na), "200")
+  testthat::expect_true(all(is.finite(mat_fast_na)))
+
+  df_sparse_na <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, NA_real_, 200.0), c(100.0, 300.0)),
+    list(c(NA_real_, 50.0, 100.0), c(40.0, 80.0))
+  )
+  mat_sparse_na <- create_matrix(Spectra::Spectra(df_sparse_na), c("A", "B"))
+  testthat::expect_identical(colnames(mat_sparse_na), c("100", "200", "300"))
+  testthat::expect_true(all(is.finite(mat_sparse_na)))
+
+  df_all_nonfin <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, NA_real_), 200.0),
+    list(c(NA_real_, 50.0), Inf)
+  )
+  mat_all_nonfin <- create_matrix(Spectra::Spectra(df_all_nonfin), c("A", "B"))
+  testthat::expect_identical(dim(mat_all_nonfin), c(2L, 0L))
+  testthat::expect_identical(rownames(mat_all_nonfin), c("A", "B"))
+
+  # End-to-end spectra_to_queries with NA intensity in one peak
+  df_stq_na <- make_spectra_df(
+    c("A", "A", "B", "B"),
+    list(c(100, 150), c(100, 160), c(200, 250), c(200, 260)),
+    list(c(100, NA_real_), c(70, 100), c(90, 100), c(85, 100)),
+    precursorMz = rep(300.0, 4L)
+  )
+  res_stq_na <- suppressMessages(spectra_to_queries(
+    df_stq_na,
+    export = NULL,
+    n_skel_min = 2L,
+    n_spec_min = 2L
+  ))
+  testthat::expect_identical(sort(res_stq_na$skeleton), c("A", "B"))
+  testthat::expect_equal(res_stq_na$mcc, c(1, 1), tolerance = 1e-12)
+})

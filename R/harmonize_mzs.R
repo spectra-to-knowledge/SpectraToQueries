@@ -12,14 +12,23 @@
 #' @keywords internal
 #' @noRd
 compute_consensus_peaks <- function(spectra, dalton, ppm) {
-  spectra |>
-    Spectra::peaksData() |>
-    Spectra::combinePeaksData(
-      tolerance = dalton,
-      ppm = ppm,
-      peaks = "union",
-      weighted = TRUE
-    )
+  pks <- lapply(Spectra::peaksData(spectra), function(x) {
+    if (nrow(x) == 0L) {
+      return(x)
+    }
+    fin <- is.finite(x[, 1L]) & is.finite(x[, 2L])
+    if (all(fin)) x else x[fin, , drop = FALSE]
+  })
+  if (!any(vapply(pks, nrow, integer(1L)) > 0L)) {
+    return(cbind(mz = numeric(0), intensity = numeric(0)))
+  }
+  Spectra::combinePeaksData(
+    pks,
+    tolerance = dalton,
+    ppm = ppm,
+    peaks = "union",
+    weighted = TRUE
+  )
 }
 
 #' @title Harmonize mzs
@@ -52,22 +61,27 @@ harmonize_mzs <- function(spectra, dalton, ppm) {
   align_mzs <- function(x, ...) {
     if (nrow(x) > 0L) {
       mzs <- x[, 1L]
-      idx_left <- findInterval(mzs, consensus_mzs)
-      idx_left_clamped <- pmax(1L, idx_left)
-      idx_right <- pmin(n_avg, idx_left + 1L)
+      fin <- is.finite(mzs)
+      if (any(fin)) {
+        mzs_fin <- mzs[fin]
+        idx_left <- findInterval(mzs_fin, consensus_mzs)
+        idx_left_clamped <- pmax(1L, idx_left)
+        idx_right <- pmin(n_avg, idx_left + 1L)
 
-      d_left <- abs(mzs - consensus_mzs[idx_left_clamped])
-      d_right <- abs(mzs - consensus_mzs[idx_right])
+        d_left <- abs(mzs_fin - consensus_mzs[idx_left_clamped])
+        d_right <- abs(mzs_fin - consensus_mzs[idx_right])
 
-      use_right <- d_right < d_left
-      min_diff <- ifelse(use_right, d_right, d_left)
-      best_idx <- ifelse(use_right, idx_right, idx_left_clamped)
+        use_right <- d_right < d_left
+        min_diff <- ifelse(use_right, d_right, d_left)
+        best_idx <- ifelse(use_right, idx_right, idx_left_clamped)
 
-      target_mzs <- consensus_mzs[best_idx]
-      within <- min_diff <= mz_tolerance(target_mzs, dalton, ppm)
-      if (any(within)) {
-        mzs[within] <- target_mzs[within]
-        x[, 1L] <- mzs
+        target_mzs <- consensus_mzs[best_idx]
+        within <- min_diff <= mz_tolerance(target_mzs, dalton, ppm)
+        if (any(within)) {
+          mzs_fin[within] <- target_mzs[within]
+          mzs[fin] <- mzs_fin
+          x[, 1L] <- mzs
+        }
       }
     }
     x

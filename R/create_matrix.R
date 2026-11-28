@@ -23,6 +23,7 @@ create_matrix <- function(spectra, name) {
   ref_mz <- pks[[1L]][, 1L]
   if (
     length(unique(lens)) == 1L &&
+      all(is.finite(ref_mz)) &&
       !is.unsorted(ref_mz, strictly = TRUE) &&
       all(vapply(
         pks[-1L],
@@ -31,6 +32,7 @@ create_matrix <- function(spectra, name) {
       ))
   ) {
     all_int <- unlist(lapply(pks, function(x) x[, 2L]), use.names = FALSE)
+    all_int[!is.finite(all_int)] <- 0
     dim(all_int) <- c(lens[1L], n_spectra)
     keep_cols <- rowSums(all_int) > 0
     spectra_mat <- t(all_int[keep_cols, , drop = FALSE])
@@ -42,18 +44,23 @@ create_matrix <- function(spectra, name) {
   # Sparse path: spectra with differing m/z grids
   all_mz <- unlist(lapply(pks, function(x) x[, 1L]), use.names = FALSE)
   all_int <- unlist(lapply(pks, function(x) x[, 2L]), use.names = FALSE)
+  row_idx <- rep.int(seq_len(n_spectra), lens)
+  fin <- is.finite(all_mz) & is.finite(all_int)
+  if (!any(fin)) {
+    spectra_mat <- matrix(0, nrow = n_spectra, ncol = 0L)
+    rownames(spectra_mat) <- name
+    return(spectra_mat)
+  }
+  all_mz <- all_mz[fin]
+  all_int <- all_int[fin]
+  row_idx <- row_idx[fin]
+
   u_mz <- sort(unique(all_mz))
   col_idx <- match(all_mz, u_mz)
-  row_idx <- rep.int(seq_len(n_spectra), lens)
 
   spectra_mat <- matrix(0, nrow = n_spectra, ncol = length(u_mz))
-  has_dups <- any(vapply(
-    pks,
-    function(x) anyDuplicated(x[, 1L]) > 0L,
-    logical(1L)
-  ))
-  if (has_dups) {
-    lin_idx <- row_idx + (col_idx - 1L) * n_spectra
+  lin_idx <- row_idx + (col_idx - 1L) * n_spectra
+  if (anyDuplicated(lin_idx) > 0L) {
     dup_sums <- rowsum(all_int, lin_idx, reorder = FALSE)
     spectra_mat[as.integer(rownames(dup_sums))] <- dup_sums[, 1L]
   } else {

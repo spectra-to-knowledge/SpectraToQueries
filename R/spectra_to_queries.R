@@ -8,6 +8,19 @@ normalize_and_filter_spectra <- function(sp, intensity_min) {
     Spectra::applyProcessing()
 }
 
+#' @title Remove precursor and above-precursor peaks when precursorMz is finite
+#' @keywords internal
+#' @noRd
+filter_precursor_peaks_finite <- function(dalton, ppm) {
+  function(x, precursorMz, ...) {
+    if (nrow(x) > 0L && is.finite(precursorMz) && precursorMz > 0) {
+      cutoff <- precursorMz - mz_tolerance(precursorMz, dalton, ppm)
+      x <- x[is.finite(x[, 1L]) & x[, 1L] < cutoff, , drop = FALSE]
+    }
+    x
+  }
+}
+
 #' @title Preprocess spectra (reduce, combine by title, deisotope, normalize)
 #' @keywords internal
 #' @noRd
@@ -24,10 +37,9 @@ preprocess_spectra <- function(spectra_obj, dalton, ppm, intensity_min) {
   }
   sp |>
     Spectra::deisotopeSpectra(tolerance = dalton, ppm = ppm) |>
-    Spectra::filterPrecursorPeaks(
-      tolerance = dalton,
-      ppm = ppm,
-      mz = ">="
+    Spectra::addProcessing(
+      filter_precursor_peaks_finite(dalton, ppm),
+      spectraVariables = "precursorMz"
     ) |>
     normalize_and_filter_spectra(intensity_min) |>
     Spectra::filterEmptySpectra()
