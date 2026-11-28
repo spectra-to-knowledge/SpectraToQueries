@@ -241,9 +241,6 @@ format_massql_single <- function(q, dalton, ppm, int_mod) {
     return("")
   }
   clauses <- parse_massql_dnf(q)
-  if (length(clauses) == 0L) {
-    return("")
-  }
   if (length(clauses) == 1L) {
     return(format_massql_conjunction(clauses[[1L]], dalton, ppm, int_mod))
   }

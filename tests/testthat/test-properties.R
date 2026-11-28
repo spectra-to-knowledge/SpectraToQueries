@@ -641,3 +641,88 @@ testthat::test_that("error paths cover check_num and MassQL parser", {
     testthat::expect_error(to_massql(bad_q), class = "stq_input_error")
   }
 })
+
+testthat::test_that("boundary guards cover MCC, empty hits, mixed OR, and zero counts", {
+  # NA propagation in calc_mcc_vec
+  testthat::expect_identical(
+    calc_mcc_vec(c(3, NA_real_), c(0, 0), 3, 6),
+    c(1, NA_real_)
+  )
+
+  # Empty ion list and empty/non-finite peak matrices in hit matching
+  testthat::expect_identical(
+    precompute_ion_hits(character(0), list(100), 300, TRUE, 0.01, 30),
+    stats::setNames(list(), character(0))
+  )
+  testthat::expect_identical(
+    match_fragment_hits(100, list(numeric(0)), 0.01, 30, 1L),
+    list(FALSE)
+  )
+  testthat::expect_identical(
+    match_fragment_hits(100, list(c(NA_real_, Inf)), 0.01, 30, 1L),
+    list(FALSE)
+  )
+  testthat::expect_identical(
+    match_nl_hits(50, list(numeric(0)), 300, 1L, 0.01, 30, 1L),
+    list(FALSE)
+  )
+  testthat::expect_identical(
+    match_nl_hits(50, list(c(NA_real_, Inf)), 300, 1L, 0.01, 30, 1L),
+    list(FALSE)
+  )
+
+  # Mixed frag/nl OR clauses cannot be factored into a single MassQL condition
+  testthat::expect_identical(
+    to_massql("100_frag | 50_nl", dalton = 0.01, ppm = 0),
+    paste0(
+      "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.01 ; ",
+      "QUERY scaninfo(MS2DATA) WHERE MS2NL=50:TOLERANCEMZ=0.01"
+    )
+  )
+
+  # extract_candidate_ions returns empty when qualifying groups lack all ions
+  mat_small_only <- matrix(
+    c(10, 10, 0, 0),
+    nrow = 4L,
+    ncol = 1L,
+    dimnames = list(c("Small1", "Small2", "Qual", "Qual"), "100_frag")
+  )
+  testthat::expect_identical(
+    extract_candidate_ions(mat_small_only, 4L, 2L, 2L, 3L, 0, 0, 0),
+    list()
+  )
+
+  # select_forward_mrmr_ions handles empty remaining and zero-TP active conjunctions
+  sub_mat <- matrix(
+    c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE),
+    nrow = 4L,
+    ncol = 2L
+  )
+  neg_mat <- sub_mat[3:4, , drop = FALSE]
+  phi_mat <- matrix(0, nrow = 2L, ncol = 2L)
+  is_group <- c(TRUE, TRUE, FALSE, FALSE)
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = 1:2,
+      cand_mcc = c(0, 1),
+      sub_mat = sub_mat,
+      neg_mat = neg_mat,
+      phi_mat = phi_mat,
+      is_group = is_group,
+      ions_max = 3L
+    ),
+    1:2
+  )
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = 1L,
+      cand_mcc = c(0, 1),
+      sub_mat = sub_mat,
+      neg_mat = neg_mat,
+      phi_mat = phi_mat,
+      is_group = is_group,
+      ions_max = 2L
+    ),
+    1:2
+  )
+})
