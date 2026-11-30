@@ -209,6 +209,7 @@ ul.task-list li input[type="checkbox"] {
   <ul class="collapse">
   <li><a href="#breaking-changes" id="toc-breaking-changes" class="nav-link" data-scroll-target="#breaking-changes">Breaking changes</a></li>
   <li><a href="#bug-fixes" id="toc-bug-fixes" class="nav-link" data-scroll-target="#bug-fixes">Bug fixes</a></li>
+  <li><a href="#performance" id="toc-performance" class="nav-link" data-scroll-target="#performance">Performance</a></li>
   <li><a href="#documentation" id="toc-documentation" class="nav-link" data-scroll-target="#documentation">Documentation</a></li>
   </ul></li>
   <li><a href="#spectratoqueries-0.0.0.9002" id="toc-spectratoqueries-0.0.0.9002" class="nav-link" data-scroll-target="#spectratoqueries-0.0.0.9002">SpectraToQueries 0.0.0.9002</a>
@@ -242,9 +243,20 @@ ul.task-list li input[type="checkbox"] {
 <h2 class="anchored" data-anchor-id="bug-fixes">Bug fixes</h2>
 <ul>
 <li>Spectra without a <code>TITLE</code> are no longer dropped during preprocessing.</li>
+<li><code>SKELETON</code> labels are trimmed of leading/trailing whitespace before grouping.</li>
+<li><code>intensity_min</code> evaluation matches MassQL <code>INTENSITYPERCENT</code> (<code>&gt; min(intensity_min, 99)</code>).</li>
+<li>Rounded candidate fragment and neutral-loss features <code>&lt;= 0</code> are dropped before evaluation (avoiding <code>0_nl</code> / <code>0_frag</code> errors at <code>dalton = 0, ppm = 0</code> or <code>decimals = 0L</code>), and feature names avoid scientific notation.</li>
+<li>Non-finite <code>precursorMz</code> values and non-finite peak m/z or intensity entries no longer fail during preprocessing, normalization, harmonization, or matrix construction; spectra without a finite positive <code>precursorMz</code> still contribute fragment (<code>_frag</code>) candidates and matches.</li>
 <li><code>to_massql()</code> raises <code>stq_input_error</code> on malformed or non-positive ion tokens instead of dropping them.</li>
 <li><code>MS2PROD</code> <code>TOLERANCEMZ</code> values are rounded up to 1e-6 Da so the emitted window contains the window used to compute MCC (bundled reference queries: 20 tolerances +1e-6 Da; MCC and ion combinations unchanged).</li>
 <li><code>decimals</code>, <code>ions_max</code>, <code>n_skel_min</code>, and <code>n_spec_min</code> must be whole numbers.</li>
+</ul>
+</section>
+<section id="performance" class="level2">
+<h2 class="anchored" data-anchor-id="performance">Performance</h2>
+<ul>
+<li>Vectorized incremental mRMR scoring and <code>rowsum()</code> group counting in candidate selection.</li>
+<li>Indexed fragment and neutral-loss peak matching with <code>findInterval()</code> in <code>precompute_ion_hits()</code>.</li>
 </ul>
 </section>
 <section id="documentation" class="level2">

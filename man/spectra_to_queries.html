@@ -399,7 +399,7 @@ Feature filter: fragment and neutral-loss features whose relative intensity (0 t
 <p>For each skeleton class with at least <code>n_skel_min</code> spectra, the pipeline:</p>
 <ol>
 <li>
-<p>Normalizes MS2 intensities, removes sub-threshold and non-positive neutral-loss peaks, and aligns m/z values across spectra using intensity-weighted consensus centroids within <code>dalton + mz * ppm / 1e6</code>.</p>
+<p>Normalizes MS2 intensities, removes sub-threshold and non-positive neutral-loss peaks (spectra without a finite positive <code>precursorMz</code> keep fragments and are excluded from neutral-loss matching), aligns m/z values across spectra using intensity-weighted consensus centroids within <code>dalton + mz * ppm / 1e6</code>, and drops non-positive rounded candidate features.</p>
 </li>
 <li>
 <p>Evaluates candidate fragment and neutral-loss centroids against the input spectra after <code>intensity_min</code> filtering only. A neutral loss <code>nl</code> matches a peak within <code>dalton</code> (or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) of <code>precursor_mz - nl &gt; 0</code>, the window of the emitted MassQL <code>MS2NL</code> condition.</p>
