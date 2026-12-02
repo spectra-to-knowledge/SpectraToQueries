@@ -2,11 +2,11 @@
 
 ## 1. Fixing a Bug or Changing Pipeline Logic
 
-1. Add a failing test in `tests/testthat/test-functions.R` covering exact
-   boundary values and error classes (`stq_input_error` /
+1. Add a failing test in the relevant `tests/testthat/test-*.R` file covering
+   exact boundary values and error classes (`stq_input_error` /
    `stq_file_not_found_error`).
 2. Run only the targeted test file:
-   `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); testthat::test_file("tests/testthat/test-functions.R")'`
+   `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); testthat::test_file("tests/testthat/test-pipeline.R")'`
 3. Implement the smallest clean fix in `R/`, reusing `abort_input()`,
    `check_num()`, `calc_mcc_vec()`, `empty_query_table()`, and
    `write_query_table()`.

@@ -1,7 +1,7 @@
 # Architecture Invariants
 
-Every invariant below is tested in `tests/testthat/test-architecture.R` or
-`tests/testthat/test-functions.R`. Do not weaken tests to pass a change.
+Every invariant below is tested in `tests/testthat/`. Do not weaken tests to
+pass a change.
 
 ## 1. Public Surface and Roxygen Hygiene
 
@@ -58,7 +58,8 @@ Every invariant below is tested in `tests/testthat/test-architecture.R` or
   `stq_input_error` in `parse_query_ions()`; never drop them silently.
 - Parse expressions in `to_massql()` using `parse_massql_dnf()` (explicit env
   cursor state, no `<<-` superassignment), distribute to DNF, apply superset
-  absorption, and join independent OR clauses with `" ; "`.
+  absorption, and join independent OR clauses with `query_sep` (default
+  `" ||| "`, or return a list of standalone vectors when `query_sep = NULL`).
 - Upstream MassQL ignores `TOLERANCEMZ` whenever `TOLERANCEPPM` is present on
   the same condition. Therefore emit a single effective tolerance modifier per
   condition:
