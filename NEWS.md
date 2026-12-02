@@ -1,5 +1,15 @@
 # SpectraToQueries (development version)
 
+## New features
+
+- `spectra_to_queries()` now exposes `mrmr_redundancy_weight = 0.3` to configure
+  or disable (`0`) the negative-class `phi` correlation redundancy penalty
+  during candidate selection, and `verbose = FALSE` to opt into progress
+  messages.
+- `to_massql()` now defaults to `query_sep = " ||| "` (the GNPS/MassQL batch
+  query separator) when joining unfactorable disjunctive clauses, and supports
+  `query_sep = NULL` to return a `list` of standalone MassQL query vectors.
+
 ## Breaking changes
 
 - Neutral losses are evaluated with the window MassQL applies to the emitted
@@ -7,6 +17,8 @@
   (previously `dalton + (precursor_mz - nl) * ppm / 1e6`). Reported MCC is now
   reproducible by the emitted query. On the bundled data, 15 of 21 raw and 13 of
   17 grouped skeletons change query or MCC.
+- `to_massql()` now joins unfactorable disjunctive clauses with `" ||| "`
+  instead of `" ; "`.
 
 ## Bug fixes
 
@@ -38,9 +50,11 @@
 ## Documentation
 
 - `?to_massql` documents the tolerance modifiers, the remaining boundary
-  differences from the matching used for MCC, and `" ; "` joins.
-- `?spectra_to_queries` states the MCC definition and the meaning of `dalton`,
-  `ppm`, `zero_val`, and `n_skel_min`.
+  differences from the matching used for MCC, and `query_sep` / `" ||| "` batch
+  query formatting.
+- `?spectra_to_queries` states the MCC definition, discovery vs. evaluation
+  normalization base, and the meaning of `dalton`, `ppm`, `zero_val`,
+  `n_skel_min`, `mrmr_redundancy_weight`, and `verbose`.
 
 # SpectraToQueries 0.0.0.9002
 

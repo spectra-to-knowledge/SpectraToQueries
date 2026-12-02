@@ -91,7 +91,9 @@ SpectraToQueries::spectra_to_queries(
   mcc_min = 0.0,
   precision_min = 0.0,
   recall_min = 0.0,
-  zero_val = 0.0
+  zero_val = 0.0,
+  mrmr_redundancy_weight = 0.3,
+  verbose = FALSE
 )
 ```
 

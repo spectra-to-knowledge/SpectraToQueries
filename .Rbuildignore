@@ -2,14 +2,11 @@
 ^.*\.iml$
 ^.*\.log$
 ^AGENTS[.]md$
-^AUDIT\.md$
 ^CITATION\.cff$
 ^CLAUDE[.]md$
 ^CONTRIBUTING\.md$
-^DEBT\.md$
 ^GEMINI[.]md$
 ^LICENSE\.md$
-^PROGRESS\.md$
 ^README\.Rmd$
 ^README\.qmd$
 ^TESTING\.md$

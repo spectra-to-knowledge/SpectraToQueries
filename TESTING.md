@@ -12,12 +12,18 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
   characterization results, absence of internal `@backend@` slot access, public
   `.Rd` inventory in `man/`, clean `basename()` values in bundled `dataOrigin`
   columns, and `DESCRIPTION` `Collate`/`Imports`/`Suggests` synchronization.
-- `tests/testthat/test-functions.R`: Unit, boundary, and end-to-end tests across
-  preprocessing (`normalize_peaks`, `harmonize_mzs`, `refine_feature_mzs`,
-  `create_matrix`, `filter_matrix`), candidate selection and Branch-and-Bound
-  search, MassQL translation and Boolean simplification (`to_massql`), input
-  validation, non-`MsBackendMgf` backends (`MsBackendDataFrame`), and full
-  `spectra_to_queries()` execution.
+- `tests/testthat/test-to_massql.R`: Canonical ion conjunctions, Boolean DNF
+  distribution/absorption, `query_sep` / `" ||| "` formatting, tolerance
+  modifiers, and MassQL grammar validity.
+- `tests/testthat/test-preprocessing.R`: Directory creation, `normalize_peaks`,
+  `spectra_to_df`, `create_matrix`, `filter_matrix`, `harmonize_mzs`,
+  `refine_feature_mzs`, and `preprocess_spectra`.
+- `tests/testthat/test-scoring.R`: `parse_query_ions`, `prepare_query_data`,
+  `precompute_ion_hits`, `calc_mcc_vec`, `compute_abs_phi`, candidate selection
+  (`mrmr_redundancy_weight`), Branch-and-Bound search, and query summary.
+- `tests/testthat/test-pipeline.R`: End-to-end `spectra_to_queries()` execution,
+  input validation, `MsBackendDataFrame` and MGF I/O, `NA` `TITLE` and
+  `SKELETON` whitespace handling, and non-finite peak/precursor edge cases.
 - `tests/testthat/test-properties.R`: Embedded MIADB golden-table checks, closed
   tolerance boundary tests, round-trip/idempotence/permutation/ monotonicity
   property tests, and parser/scoring error-path tests.
