@@ -64,7 +64,7 @@ create_matrix <- function(spectra, name) {
     dup_sums <- rowsum(all_int, lin_idx, reorder = FALSE)
     spectra_mat[as.integer(rownames(dup_sums))] <- dup_sums[, 1L]
   } else {
-    spectra_mat[cbind(row_idx, col_idx)] <- all_int
+    spectra_mat[lin_idx] <- all_int
   }
 
   keep_cols <- colSums(spectra_mat) > 0

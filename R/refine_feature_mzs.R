@@ -3,9 +3,11 @@
 #' @description Replaces each column m/z `c` of a spectra x m/z feature matrix
 #'   by the weighted mean of the consensus peaks of `spectra` (from
 #'   [Spectra::combinePeaksData()]) within `dalton + mz * ppm / 1e6` of `c`,
-#'   with weights `max(0, intensity) + 1`; the `+ 1` keeps zero-intensity peaks
-#'   in the mean. Columns whose refined m/z values round to the same value at
-#'   `decimals` are summed.
+#'   using `max(0, intensity) + 1` weights. This matches
+#'   `Spectra::combinePeaksData(..., weighted = TRUE)` (`w + 1` weighting,
+#'   retaining zero-intensity peaks in the centroid), while clamping negative
+#'   intensities at `0` so weights remain strictly positive (`>= 1`). Columns
+#'   whose refined m/z values round to the same value at `decimals` are summed.
 #'
 #' @param feature_mat Spectra x m/z intensity matrix
 #' @param spectra `Spectra` object the matrix was built from
@@ -50,6 +52,8 @@ refine_feature_mzs <- function(feature_mat, spectra, dalton, ppm, decimals) {
         within <- abs(all_mzs[idx] - old_colnames[i]) <= tolerance_vec[idx]
         if (any(within)) {
           hit_idx <- idx[within]
+          # Match Spectra::combinePeaksData(weighted = TRUE) w + 1 weights,
+          # clamping negative intensities so weights stay >= 1.
           w <- pmax(0, all_ints[hit_idx]) + 1
           new_colnames[i] <- sum(all_mzs[hit_idx] * w) / sum(w)
         }

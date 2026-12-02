@@ -1,3 +1,12 @@
+#' @title Emit a progress message when verbose is TRUE
+#' @keywords internal
+#' @noRd
+log_step <- function(verbose, ...) {
+  if (isTRUE(verbose)) {
+    message(...)
+  }
+}
+
 #' @title Normalize and intensity-filter spectra
 #' @keywords internal
 #' @noRd
@@ -107,20 +116,25 @@ extract_feature_matrix <- function(
 #'
 #' @details
 #' For each skeleton class with at least `n_skel_min` spectra, the pipeline:
-#' 1. Normalizes MS2 intensities, removes sub-threshold and non-positive
-#'    neutral-loss peaks (spectra without a finite positive `precursorMz` keep
-#'    fragments and are excluded from neutral-loss matching), aligns m/z values
-#'    across spectra using intensity-weighted consensus centroids within
-#'    `dalton + mz * ppm / 1e6`, and drops non-positive rounded candidate
-#'    features.
+#' 1. Normalizes MS2 intensities after precursor peak removal, removes
+#'    sub-threshold and non-positive neutral-loss peaks (spectra without a
+#'    finite positive `precursorMz` keep fragments and are excluded from
+#'    neutral-loss matching), aligns m/z values across spectra using
+#'    intensity-weighted consensus centroids within `dalton + mz * ppm / 1e6`,
+#'    and drops non-positive rounded candidate features. Because precursor peaks
+#'    are removed before base-peak normalization during discovery, discovery
+#'    yields a superset relative to step 2 when `intensity_min > 0`.
 #' 2. Evaluates candidate fragment and neutral-loss centroids against the input
-#'    spectra after `intensity_min` filtering only. A neutral loss `nl` matches
-#'    a peak within `dalton` (or `nl * ppm / 1e6` when `dalton == 0`) of
+#'    spectra normalized to each raw spectrum's base peak (keeping peaks with
+#'    relative intensity `> min(intensity_min, 99)` when `intensity_min > 0`),
+#'    matching MassQL `INTENSITYPERCENT`. A neutral loss `nl` matches a peak
+#'    within `dalton` (or `nl * ppm / 1e6` when `dalton == 0`) of
 #'    `precursor_mz - nl > 0`, the window of the emitted MassQL `MS2NL`
 #'    condition.
 #' 3. Selects up to `ions_max` candidate ions per skeleton using greedy
 #'    hitting-set pruning on 100%-recall ions followed by forward conjunctive
-#'    MCC selection with negative-class correlation penalty (mRMR).
+#'    MCC selection with negative-class `phi` correlation penalty weighted by
+#'    `mrmr_redundancy_weight` (mRMR).
 #' 4. Prunes the power set of ion combinations via Branch-and-Bound when the
 #'    optimistic zero-FP upper bound cannot reach the current best MCC.
 #' 5. Returns, per skeleton, the conjunction with the highest MCC (rounded to
@@ -151,8 +165,10 @@ extract_feature_matrix <- function(
 #' @param decimals Decimal places for reported m/z values and MCC; MCC ties are
 #'   resolved at this precision. Default is `4L`.
 #' @param intensity_min Relative intensity threshold in percent of the base peak
-#'   (0 to 100). Candidate discovery keeps peaks `>= intensity_min`; MCC is
-#'   computed with peaks `> min(intensity_min, 99)`, as MassQL applies
+#'   (0 to 100). Candidate discovery normalizes after precursor peak removal
+#'   and keeps peaks `>= intensity_min` (yielding a candidate superset); MCC
+#'   evaluation normalizes to each raw spectrum's base peak and keeps peaks
+#'   `> min(intensity_min, 99)` when `intensity_min > 0`, matching MassQL
 #'   `INTENSITYPERCENT`. Default is `0.0` (all peaks).
 #' @param ions_max Maximal number of ions in a query combination. Default is
 #'   `10L`.
@@ -171,6 +187,13 @@ extract_feature_matrix <- function(
 #' @param zero_val Feature filter: fragment and neutral-loss features whose
 #'   relative intensity (0 to 100 per spectrum), summed over all spectra, is
 #'   `<= zero_val` are not evaluated. Default is `0.0` (drop all-zero features).
+#' @param mrmr_redundancy_weight Non-negative weight applied to the mean
+#'   absolute negative-class `phi` correlation penalty during forward mRMR
+#'   candidate selection (`score = best_conj_mcc - mrmr_redundancy_weight *
+#'   mean_abs_phi`). Set to `0` to disable redundancy penalization. Default is
+#'   `0.3` (empirical heuristic from Szwarc et al. 2025).
+#' @param verbose Logical scalar; if `TRUE`, prints pipeline progress messages.
+#'   Default is `FALSE`.
 #'
 #' @return Invisibly returns a `data.frame` with columns `skeleton`, `mcc`,
 #'   `combined_ions`, and `massql`, and writes the TSV table to `export` when
@@ -210,7 +233,9 @@ spectra_to_queries <- function(
   mcc_min = 0.0,
   precision_min = 0.0,
   recall_min = 0.0,
-  zero_val = 0.0
+  zero_val = 0.0,
+  mrmr_redundancy_weight = 0.3,
+  verbose = FALSE
 ) {
   validate_stq_inputs(
     spectra = spectra,
@@ -225,10 +250,12 @@ spectra_to_queries <- function(
     mcc_min = mcc_min,
     precision_min = precision_min,
     recall_min = recall_min,
-    zero_val = zero_val
+    zero_val = zero_val,
+    mrmr_redundancy_weight = mrmr_redundancy_weight,
+    verbose = verbose
   )
 
-  mia_spectra <- load_input_spectra(spectra)
+  mia_spectra <- load_input_spectra(spectra, verbose = verbose)
   mia_spectra <- Spectra::filterMsLevel(mia_spectra, 2L)
   skel_raw <- trimws(as.character(mia_spectra$SKELETON))
   valid_skel <- !is.na(skel_raw) & nzchar(skel_raw)
@@ -251,7 +278,8 @@ spectra_to_queries <- function(
     )
   }
 
-  message(
+  log_step(
+    verbose,
     "Preprocessing ",
     total_spectra,
     " MS2 spectra (relative intensity >= ",
@@ -265,7 +293,8 @@ spectra_to_queries <- function(
     intensity_min = intensity_min
   )
 
-  message(
+  log_step(
+    verbose,
     "Harmonizing fragment and neutral-loss m/z values (tolerance ",
     dalton,
     " Da + ",
@@ -324,16 +353,13 @@ spectra_to_queries <- function(
     ppm = ppm
   )
   merged_mat <- matrix(
-    vapply(
-      cand_cols,
-      function(u) hits[[u]],
-      logical(length(mia_spectra))
-    ),
+    unlist(hits[cand_cols], use.names = FALSE),
     nrow = length(mia_spectra),
+    ncol = length(cand_cols),
     dimnames = list(mia_spectra$SKELETON, cand_cols)
   )
 
-  message("Selecting candidate ions per skeleton.")
+  log_step(verbose, "Selecting candidate ions per skeleton.")
   ions_list <- extract_candidate_ions(
     merged_mat = merged_mat,
     total_spectra = total_spectra,
@@ -342,7 +368,8 @@ spectra_to_queries <- function(
     ions_max = ions_max,
     precision_min = precision_min,
     recall_min = recall_min,
-    mcc_min = mcc_min
+    mcc_min = mcc_min,
+    mrmr_redundancy_weight = mrmr_redundancy_weight
   )
   rm(merged_mat)
 
@@ -350,7 +377,7 @@ spectra_to_queries <- function(
     return(write_query_table(empty_query_table(), export))
   }
 
-  message("Searching ion combinations.")
+  log_step(verbose, "Searching ion combinations.")
   candidates <- prune_combinations_bnb(
     ions_list = ions_list,
     skeleton = qd$skeleton,

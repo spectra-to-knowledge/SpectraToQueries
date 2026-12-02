@@ -17,7 +17,9 @@ spectra_to_queries(
   mcc_min = 0,
   precision_min = 0,
   recall_min = 0,
-  zero_val = 0
+  zero_val = 0,
+  mrmr_redundancy_weight = 0.3,
+  verbose = FALSE
 )
 }
 \arguments{
@@ -36,8 +38,10 @@ values match when \verb{|a - b| <= dalton + b * ppm / 1e6}. Default is \code{0.0
 resolved at this precision. Default is \code{4L}.}
 
 \item{intensity_min}{Relative intensity threshold in percent of the base peak
-(0 to 100). Candidate discovery keeps peaks \verb{>= intensity_min}; MCC is
-computed with peaks \verb{> min(intensity_min, 99)}, as MassQL applies
+(0 to 100). Candidate discovery normalizes after precursor peak removal
+and keeps peaks \verb{>= intensity_min} (yielding a candidate superset); MCC
+evaluation normalizes to each raw spectrum's base peak and keeps peaks
+\verb{> min(intensity_min, 99)} when \code{intensity_min > 0}, matching MassQL
 \code{INTENSITYPERCENT}. Default is \code{0.0} (all peaks).}
 
 \item{ions_max}{Maximal number of ions in a query combination. Default is
@@ -64,6 +68,14 @@ is \code{0.0}.}
 \item{zero_val}{Feature filter: fragment and neutral-loss features whose
 relative intensity (0 to 100 per spectrum), summed over all spectra, is
 \verb{<= zero_val} are not evaluated. Default is \code{0.0} (drop all-zero features).}
+
+\item{mrmr_redundancy_weight}{Non-negative weight applied to the mean
+absolute negative-class \code{phi} correlation penalty during forward mRMR
+candidate selection (\code{score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi}). Set to \code{0} to disable redundancy penalization. Default is
+\code{0.3} (empirical heuristic from Szwarc et al. 2025).}
+
+\item{verbose}{Logical scalar; if \code{TRUE}, prints pipeline progress messages.
+Default is \code{FALSE}.}
 }
 \value{
 Invisibly returns a \code{data.frame} with columns \code{skeleton}, \code{mcc},
@@ -78,20 +90,25 @@ Coefficient (MCC), together with ready-to-run MassQL queries.
 \details{
 For each skeleton class with at least \code{n_skel_min} spectra, the pipeline:
 \enumerate{
-\item Normalizes MS2 intensities, removes sub-threshold and non-positive
-neutral-loss peaks (spectra without a finite positive \code{precursorMz} keep
-fragments and are excluded from neutral-loss matching), aligns m/z values
-across spectra using intensity-weighted consensus centroids within
-\code{dalton + mz * ppm / 1e6}, and drops non-positive rounded candidate
-features.
+\item Normalizes MS2 intensities after precursor peak removal, removes
+sub-threshold and non-positive neutral-loss peaks (spectra without a
+finite positive \code{precursorMz} keep fragments and are excluded from
+neutral-loss matching), aligns m/z values across spectra using
+intensity-weighted consensus centroids within \code{dalton + mz * ppm / 1e6},
+and drops non-positive rounded candidate features. Because precursor peaks
+are removed before base-peak normalization during discovery, discovery
+yields a superset relative to step 2 when \code{intensity_min > 0}.
 \item Evaluates candidate fragment and neutral-loss centroids against the input
-spectra after \code{intensity_min} filtering only. A neutral loss \code{nl} matches
-a peak within \code{dalton} (or \code{nl * ppm / 1e6} when \code{dalton == 0}) of
+spectra normalized to each raw spectrum's base peak (keeping peaks with
+relative intensity \verb{> min(intensity_min, 99)} when \code{intensity_min > 0}),
+matching MassQL \code{INTENSITYPERCENT}. A neutral loss \code{nl} matches a peak
+within \code{dalton} (or \code{nl * ppm / 1e6} when \code{dalton == 0}) of
 \code{precursor_mz - nl > 0}, the window of the emitted MassQL \code{MS2NL}
 condition.
 \item Selects up to \code{ions_max} candidate ions per skeleton using greedy
 hitting-set pruning on 100\%-recall ions followed by forward conjunctive
-MCC selection with negative-class correlation penalty (mRMR).
+MCC selection with negative-class \code{phi} correlation penalty weighted by
+\code{mrmr_redundancy_weight} (mRMR).
 \item Prunes the power set of ion combinations via Branch-and-Bound when the
 optimistic zero-FP upper bound cannot reach the current best MCC.
 \item Returns, per skeleton, the conjunction with the highest MCC (rounded to

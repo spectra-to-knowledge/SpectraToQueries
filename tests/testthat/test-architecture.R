@@ -6,11 +6,11 @@ testthat::test_that("namespace exports only public API", {
 })
 
 testthat::test_that("spectra_to_queries matches MIADB subset baseline", {
-  res <- suppressMessages(spectra_to_queries(
+  res <- spectra_to_queries(
     spectra = make_miadb_subset(),
     export = NULL,
     ions_max = 4L
-  ))
+  )
 
   testthat::expect_s3_class(res, "data.frame")
   testthat::expect_identical(

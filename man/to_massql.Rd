@@ -4,7 +4,13 @@
 \alias{to_massql}
 \title{Convert ion queries to MassQL syntax}
 \usage{
-to_massql(query, dalton = 0.01, ppm = 30, intensity_min = 0)
+to_massql(
+  query,
+  dalton = 0.01,
+  ppm = 30,
+  intensity_min = 0,
+  query_sep = " ||| "
+)
 }
 \arguments{
 \item{query}{Character vector of query expressions, or a \code{list} of character
@@ -17,9 +23,15 @@ Default is \code{30.0}.}
 
 \item{intensity_min}{Minimal relative intensity threshold in percent
 (\code{INTENSITYPERCENT}). Omitted when \verb{<= 0}. Default is \code{0.0}.}
+
+\item{query_sep}{Separator string used to join independent MassQL queries
+from unfactorable disjunctions (default \code{" ||| "}, the GNPS/MassQL batch
+separator), or \code{NULL} to return a \code{list} of character vectors of standalone
+MassQL queries.}
 }
 \value{
-Character vector of MassQL query strings.
+Character vector of MassQL query strings, or when \code{query_sep = NULL}
+an unnamed \code{list} of character vectors of standalone MassQL queries.
 }
 \description{
 Translates one or more ion query expressions (such as
@@ -52,9 +64,10 @@ to 1e-6 Da, and \code{OR} groups use the window of their largest m/z.
 Expressions are expanded to disjunctive normal form and absorbed
 (\code{A | (A & B) = A}). When all clauses share a common conjunction and differ
 by one ion of the same type, one \verb{MS2PROD=(a OR b)} or \verb{MS2NL=(a OR b)}
-condition is emitted. Otherwise one MassQL query per clause is returned,
-joined by \code{" ; "}; split on \code{" ; "} and run each query separately, as the
-MassQL grammar has no query separator.
+condition is emitted. Otherwise one standalone MassQL query per clause is
+generated and joined using \code{query_sep} (default \code{" ||| "}, the GNPS/MassQL
+batch query separator), or returned as a character vector of individual
+queries inside a \code{list} when \code{query_sep = NULL}.
 }
 \examples{
 to_massql("108.0804_frag & 241.095_nl", dalton = 0.01, ppm = 30)

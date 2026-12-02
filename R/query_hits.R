@@ -54,10 +54,15 @@ parse_query_ions <- function(ions) {
   ions <- ions[!is.na(ions) & nzchar(ions)]
   is_frag <- is_frag_ion(ions)
   is_nl <- endsWith(ions, "_nl")
-  vals <- suppressWarnings(as.numeric(
-    substr(ions, 1L, nchar(ions) - ifelse(is_frag, 5L, 3L))
-  ))
-  bad <- !(is_frag | is_nl) | !is.finite(vals) | vals <= 0
+  valid_suffix <- is_frag | is_nl
+  prefix <- substr(ions, 1L, nchar(ions) - ifelse(is_frag, 5L, 3L))
+  num_ok <- valid_suffix &
+    grepl("^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$", prefix)
+  vals <- rep(NA_real_, length(ions))
+  if (any(num_ok)) {
+    vals[num_ok] <- as.numeric(prefix[num_ok])
+  }
+  bad <- !num_ok | !is.finite(vals) | vals <= 0
   if (any(bad)) {
     abort_input(sprintf(
       paste(
@@ -70,28 +75,37 @@ parse_query_ions <- function(ions) {
   list(frags = vals[is_frag], nls = vals[is_nl])
 }
 
+#' @title Flatten finite peak m/z values and owning spectrum indices
+#' @keywords internal
+#' @noRd
+flatten_spectrum_peaks <- function(all_mz, spec_idx = seq_along(all_mz)) {
+  sub_mz <- all_mz[spec_idx]
+  lens <- lengths(sub_mz)
+  if (!any(lens > 0L)) {
+    return(NULL)
+  }
+  flat_mz <- unlist(sub_mz, use.names = FALSE)
+  flat_sp <- rep.int(spec_idx, lens)
+  fin <- is.finite(flat_mz)
+  if (!any(fin)) {
+    return(NULL)
+  }
+  list(mz = flat_mz[fin], sp = flat_sp[fin])
+}
+
 #' @title Match fragment ions against a globally sorted peak m/z index
 #' @keywords internal
 #' @noRd
 match_fragment_hits <- function(f_vals, all_mz, dalton, ppm, n_spec) {
   out <- rep(list(logical(n_spec)), length(f_vals))
-  lens <- lengths(all_mz)
-  if (!any(lens > 0L)) {
+  flat <- flatten_spectrum_peaks(all_mz)
+  if (is.null(flat)) {
     return(out)
   }
 
-  flat_mz <- unlist(all_mz, use.names = FALSE)
-  flat_sp <- rep.int(seq_len(n_spec), lens)
-  fin <- is.finite(flat_mz)
-  if (!any(fin)) {
-    return(out)
-  }
-
-  flat_mz <- flat_mz[fin]
-  flat_sp <- flat_sp[fin]
-  ord <- order(flat_mz)
-  sorted_mz <- flat_mz[ord]
-  sorted_sp <- flat_sp[ord]
+  ord <- order(flat$mz)
+  sorted_mz <- flat$mz[ord]
+  sorted_sp <- flat$sp[ord]
 
   f_tols <- mz_tolerance(f_vals, dalton, ppm)
   pad <- pmax(f_tols, abs(f_vals), 1) * 1e-9 + 1e-9
@@ -126,22 +140,14 @@ match_nl_hits <- function(
   n_spec
 ) {
   out <- rep(list(logical(n_spec)), length(n_vals))
-  nl_lens <- lengths(all_mz[valid_idx])
-  if (!any(nl_lens > 0L)) {
+  flat <- flatten_spectrum_peaks(all_mz, valid_idx)
+  if (is.null(flat)) {
     return(out)
   }
 
-  nl_mz <- unlist(all_mz[valid_idx], use.names = FALSE)
-  nl_sp <- rep.int(valid_idx, nl_lens)
-  nl_prec <- rep.int(precursor_mz[valid_idx], nl_lens)
-  fin_nl <- is.finite(nl_mz)
-  if (!any(fin_nl)) {
-    return(out)
-  }
-
-  nl_mz <- nl_mz[fin_nl]
-  nl_sp <- nl_sp[fin_nl]
-  nl_prec <- nl_prec[fin_nl]
+  nl_mz <- flat$mz
+  nl_sp <- flat$sp
+  nl_prec <- precursor_mz[nl_sp]
   obs_nl <- nl_prec - nl_mz
   ord_nl <- order(obs_nl)
   sorted_obs_nl <- obs_nl[ord_nl]

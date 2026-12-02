@@ -31,7 +31,7 @@ write_query_table <- function(queries, export) {
 #' @title Load or coerce spectra input
 #' @keywords internal
 #' @noRd
-load_input_spectra <- function(spectra) {
+load_input_spectra <- function(spectra, verbose = FALSE) {
   load_dataset <- function(name) {
     data_env <- new.env(parent = emptyenv())
     utils::data(
@@ -43,10 +43,14 @@ load_input_spectra <- function(spectra) {
   }
 
   if (is.null(spectra)) {
-    message("No spectra given, loading example spectra.")
+    if (isTRUE(verbose)) {
+      message("No spectra given, loading example spectra.")
+    }
     mia_spectra <- load_dataset("mia_spectra_df")
   } else if (identical(spectra, "grouped")) {
-    message("Loading grouped example spectra.")
+    if (isTRUE(verbose)) {
+      message("Loading grouped example spectra.")
+    }
     mia_spectra <- load_dataset("mia_spectra_grouped_df")
   } else if (is.character(spectra)) {
     if (!file.exists(spectra)) {
@@ -55,7 +59,9 @@ load_input_spectra <- function(spectra) {
         class = "stq_file_not_found_error"
       ))
     }
-    message("Loading spectra from file.")
+    if (isTRUE(verbose)) {
+      message("Loading spectra from file.")
+    }
     mia_spectra <- spectra |>
       MsBackendMgf::readMgf() |>
       Spectra::Spectra()

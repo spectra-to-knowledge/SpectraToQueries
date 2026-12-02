@@ -1,5 +1,5 @@
 testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
-  raw_res <- suppressMessages(spectra_to_queries(export = NULL))
+  raw_res <- spectra_to_queries(export = NULL)
   expected_raw <- data.frame(
     skeleton = c(
       "Lapidilectine",
@@ -172,10 +172,10 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
   )
   testthat::expect_equal(raw_res, expected_raw, tolerance = 1e-12)
 
-  grp_res <- suppressMessages(spectra_to_queries(
+  grp_res <- spectra_to_queries(
     spectra = "grouped",
     export = NULL
-  ))
+  )
   expected_grp <- data.frame(
     skeleton = c(
       "Cinchona",
@@ -328,13 +328,13 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
 testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
   sub <- make_miadb_subset()
 
-  res_ppm <- suppressMessages(spectra_to_queries(
+  res_ppm <- spectra_to_queries(
     sub,
     export = NULL,
     ions_max = 4L,
     dalton = 0,
     ppm = 30
-  ))
+  )
   testthat::expect_equal(
     res_ppm,
     data.frame(
@@ -362,13 +362,13 @@ testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
     tolerance = 1e-12
   )
 
-  res_da <- suppressMessages(spectra_to_queries(
+  res_da <- spectra_to_queries(
     sub,
     export = NULL,
     ions_max = 4L,
     dalton = 0.01,
     ppm = 0
-  ))
+  )
   testthat::expect_equal(
     res_da,
     data.frame(
@@ -401,12 +401,12 @@ testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
     tolerance = 1e-12
   )
 
-  res_int <- suppressMessages(spectra_to_queries(
+  res_int <- spectra_to_queries(
     sub,
     export = NULL,
     ions_max = 4L,
     intensity_min = 10
-  ))
+  )
   testthat::expect_equal(
     res_int,
     data.frame(
@@ -608,20 +608,20 @@ testthat::test_that("round-trip, idempotence, permutation, monotonicity hold", {
   testthat::expect_true(all(lengths(qd_20$mz) <= lengths(qd_0$mz)))
 
   # Monotonicity: stricter n_skel_min or mcc_min produces subset of skeletons
-  r_loose <- suppressMessages(spectra_to_queries(
+  r_loose <- spectra_to_queries(
     sub_df,
     export = NULL,
     ions_max = 3L,
     n_skel_min = 5L,
     mcc_min = 0.0
-  ))
-  r_strict <- suppressMessages(spectra_to_queries(
+  )
+  r_strict <- spectra_to_queries(
     sub_df,
     export = NULL,
     ions_max = 3L,
     n_skel_min = 20L,
     mcc_min = 0.2
-  ))
+  )
   testthat::expect_true(all(r_strict$skeleton %in% r_loose$skeleton))
 })
 
@@ -675,7 +675,7 @@ testthat::test_that("boundary guards cover MCC, empty hits, mixed OR", {
   testthat::expect_identical(
     to_massql("100_frag | 50_nl", dalton = 0.01, ppm = 0),
     paste0(
-      "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.01 ; ",
+      "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.01 ||| ",
       "QUERY scaninfo(MS2DATA) WHERE MS2NL=50:TOLERANCEMZ=0.01"
     )
   )

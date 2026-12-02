@@ -40,6 +40,13 @@ prune_skeleton_bnb <- function(
     decimals
   ))
   max_k <- min(m, as.integer(max_ions))
+  level_ions <- vector("list", max_k)
+  level_tp <- vector("list", max_k)
+  level_fp <- vector("list", max_k)
+  level_ions[[1L]] <- as.list(cands)
+  level_tp[[1L]] <- kept_tp
+  level_fp[[1L]] <- kept_fp
+  n_levels <- 1L
 
   for (k in seq_len(max(0L, max_k - 1L))) {
     # Prune nodes that cannot strictly beat best_mcc at larger cardinality
@@ -60,7 +67,13 @@ prune_skeleton_bnb <- function(
       break
     }
 
-    next_active <- list()
+    max_children <- sum(m - vapply(expandable, `[[`, integer(1L), "last"))
+    next_active <- vector("list", max_children)
+    lvl_ions <- vector("list", max_children)
+    lvl_tp <- numeric(max_children)
+    lvl_fp <- numeric(max_children)
+    n_next <- 0L
+
     for (node in expandable) {
       for (j in (node$last + 1L):m) {
         nh_new <- node$nh & neg_hits[[j]]
@@ -78,11 +91,11 @@ prune_skeleton_bnb <- function(
               best_mcc <- mcc_new
             }
             idx_new <- c(node$idx, j)
-            kept_idx <- length(kept_combs) + 1L
-            kept_combs[[kept_idx]] <- cands[idx_new]
-            kept_tp[kept_idx] <- tp_new
-            kept_fp[kept_idx] <- fp_new
-            next_active[[length(next_active) + 1L]] <- list(
+            n_next <- n_next + 1L
+            lvl_ions[[n_next]] <- cands[idx_new]
+            lvl_tp[n_next] <- tp_new
+            lvl_fp[n_next] <- fp_new
+            next_active[[n_next]] <- list(
               idx = idx_new,
               last = j,
               ph = ph_new,
@@ -94,17 +107,23 @@ prune_skeleton_bnb <- function(
         }
       }
     }
-    if (length(next_active) == 0L) {
+    if (n_next == 0L) {
       break
     }
-    active <- next_active
+    keep_idx <- seq_len(n_next)
+    n_levels <- n_levels + 1L
+    level_ions[[n_levels]] <- lvl_ions[keep_idx]
+    level_tp[[n_levels]] <- lvl_tp[keep_idx]
+    level_fp[[n_levels]] <- lvl_fp[keep_idx]
+    active <- next_active[keep_idx]
   }
 
+  kept_combs <- do.call(c, level_ions[seq_len(n_levels)])
   list(
     skeleton = rep(s, length(kept_combs)),
     ions = kept_combs,
-    tp = kept_tp,
-    fp = kept_fp
+    tp = unlist(level_tp[seq_len(n_levels)], use.names = FALSE),
+    fp = unlist(level_fp[seq_len(n_levels)], use.names = FALSE)
   )
 }
 
@@ -187,7 +206,12 @@ summarize_best_queries <- function(
 
   mcc_raw_vec <- calc_mcc_vec(tp, fp, n_pos, total_spectra)
   mcc_vec <- round(mcc_raw_vec, decimals)
-  prec_vec <- ifelse(tp + fp > 0, tp / (tp + fp), 0.0)
+  denom_prec <- tp + fp
+  prec_vec <- numeric(length(denom_prec))
+  pos_prec <- denom_prec > 0
+  if (any(pos_prec)) {
+    prec_vec[pos_prec] <- tp[pos_prec] / denom_prec[pos_prec]
+  }
 
   n_ions_vec <- lengths(ions_vec)
   n_frags_vec <- vapply(

@@ -68,7 +68,9 @@ validate_stq_inputs <- function(
   mcc_min,
   precision_min,
   recall_min,
-  zero_val
+  zero_val,
+  mrmr_redundancy_weight = 0.3,
+  verbose = FALSE
 ) {
   is_valid_str <- function(x) {
     is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
@@ -99,6 +101,10 @@ validate_stq_inputs <- function(
   check_num(recall_min, "recall_min", lower = 0, upper = 1)
   check_num(mcc_min, "mcc_min", lower = -1, upper = 1)
   check_num(zero_val, "zero_val")
+  check_num(mrmr_redundancy_weight, "mrmr_redundancy_weight", lower = 0)
+  if (!is.logical(verbose) || length(verbose) != 1L || is.na(verbose)) {
+    abort_input("`verbose` must be a single non-NA logical value.")
+  }
   invisible(TRUE)
 }
 
@@ -116,11 +122,11 @@ nl_tolerance <- function(nl, dalton, ppm) {
   if (dalton > 0) rep(dalton, length(nl)) else nl * (ppm / 1e6)
 }
 
-#' @title Normalize skeleton labels by replacing '+' with '.'
+#' @title Normalize skeleton labels (trim whitespace, replace '+' with '.')
 #' @keywords internal
 #' @noRd
 normalize_skeleton_labels <- function(x) {
-  gsub("+", ".", as.character(x), fixed = TRUE)
+  gsub("+", ".", trimws(as.character(x)), fixed = TRUE)
 }
 
 #' @title Identify fragment ion tokens by exact '_frag' suffix

@@ -236,9 +236,15 @@ try_factor_single_or_clause <- function(clauses, dalton, ppm, int_mod) {
 #' @title Translate one ion query expression string into MassQL
 #' @keywords internal
 #' @noRd
-format_massql_single <- function(q, dalton, ppm, int_mod) {
+format_massql_single <- function(
+  q,
+  dalton,
+  ppm,
+  int_mod,
+  query_sep = " ||| "
+) {
   if (is.na(q) || !nzchar(trimws(q))) {
-    return("")
+    return(if (is.null(query_sep)) character(0) else "")
   }
   clauses <- parse_massql_dnf(q)
   if (length(clauses) == 1L) {
@@ -250,17 +256,19 @@ format_massql_single <- function(q, dalton, ppm, int_mod) {
     return(factored)
   }
 
-  paste(
-    vapply(
-      clauses,
-      format_massql_conjunction,
-      character(1L),
-      dalton = dalton,
-      ppm = ppm,
-      int_mod = int_mod
-    ),
-    collapse = " ; "
+  queries <- vapply(
+    clauses,
+    format_massql_conjunction,
+    character(1L),
+    dalton = dalton,
+    ppm = ppm,
+    int_mod = int_mod
   )
+  if (is.null(query_sep)) {
+    queries
+  } else {
+    paste(queries, collapse = query_sep)
+  }
 }
 
 #' @title Convert ion queries to MassQL syntax
@@ -292,9 +300,10 @@ format_massql_single <- function(q, dalton, ppm, int_mod) {
 #'   Expressions are expanded to disjunctive normal form and absorbed
 #'   (`A | (A & B) = A`). When all clauses share a common conjunction and differ
 #'   by one ion of the same type, one `MS2PROD=(a OR b)` or `MS2NL=(a OR b)`
-#'   condition is emitted. Otherwise one MassQL query per clause is returned,
-#'   joined by `" ; "`; split on `" ; "` and run each query separately, as the
-#'   MassQL grammar has no query separator.
+#'   condition is emitted. Otherwise one standalone MassQL query per clause is
+#'   generated and joined using `query_sep` (default `" ||| "`, the GNPS/MassQL
+#'   batch query separator), or returned as a character vector of individual
+#'   queries inside a `list` when `query_sep = NULL`.
 #'
 #' @references Damiani et al. (2025) A universal language for finding mass
 #'   spectrometry data patterns. \doi{10.1038/s41592-025-02660-z};
@@ -307,8 +316,13 @@ format_massql_single <- function(q, dalton, ppm, int_mod) {
 #'   Default is `30.0`.
 #' @param intensity_min Minimal relative intensity threshold in percent
 #'   (`INTENSITYPERCENT`). Omitted when `<= 0`. Default is `0.0`.
+#' @param query_sep Separator string used to join independent MassQL queries
+#'   from unfactorable disjunctions (default `" ||| "`, the GNPS/MassQL batch
+#'   separator), or `NULL` to return a `list` of character vectors of standalone
+#'   MassQL queries.
 #'
-#' @return Character vector of MassQL query strings.
+#' @return Character vector of MassQL query strings, or when `query_sep = NULL`
+#'   an unnamed `list` of character vectors of standalone MassQL queries.
 #'
 #' @export
 #'
@@ -318,12 +332,22 @@ to_massql <- function(
   query,
   dalton = 0.01,
   ppm = 30.0,
-  intensity_min = 0.0
+  intensity_min = 0.0,
+  query_sep = " ||| "
 ) {
   check_tolerance_args(dalton, ppm, intensity_min)
+  if (!is.null(query_sep)) {
+    ok_sep <- is.character(query_sep) &&
+      length(query_sep) == 1L &&
+      !is.na(query_sep) &&
+      nzchar(query_sep)
+    if (!ok_sep) {
+      abort_input("`query_sep` must be NULL or a non-empty character string.")
+    }
+  }
 
   if (length(query) == 0L) {
-    return(character(0))
+    return(if (is.null(query_sep)) list() else character(0))
   }
   if (is.list(query)) {
     query <- vapply(
@@ -347,6 +371,17 @@ to_massql <- function(
     ""
   }
 
+  if (is.null(query_sep)) {
+    return(unname(lapply(
+      query,
+      format_massql_single,
+      dalton = dalton,
+      ppm = ppm,
+      int_mod = int_mod,
+      query_sep = NULL
+    )))
+  }
+
   vapply(
     query,
     format_massql_single,
@@ -354,6 +389,7 @@ to_massql <- function(
     dalton = dalton,
     ppm = ppm,
     int_mod = int_mod,
+    query_sep = query_sep,
     USE.NAMES = FALSE
   )
 }

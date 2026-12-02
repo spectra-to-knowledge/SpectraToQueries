@@ -1,0 +1,348 @@
+testthat::test_that("create_dir creates target directories", {
+  tmp_base <- file.path(tempdir(), paste0("stq_test_", Sys.getpid()))
+  on.exit(unlink(tmp_base, recursive = TRUE), add = TRUE)
+
+  dir_target <- file.path(tmp_base, "a.b", "sub")
+  testthat::expect_message(
+    vis_dir <- withVisible(create_dir(dir_target)),
+    "Directory .* created\\."
+  )
+  testthat::expect_false(vis_dir$visible)
+  testthat::expect_identical(vis_dir$value, dir_target)
+  testthat::expect_true(dir.exists(dir_target))
+
+  testthat::expect_no_message(
+    testthat::expect_no_warning(create_dir(dir_target))
+  )
+})
+
+testthat::test_that("filter_matrix and normalize_peaks handle boundaries", {
+  mat <- matrix(
+    c(1, 0, -5, 1, 2, 0, 1, 2, 3),
+    nrow = 3L,
+    dimnames = list(c("A", "B", "C"), c("100", "200", "300"))
+  )
+  filtered_2 <- filter_matrix(mat, n = 2L)
+  testthat::expect_identical(colnames(filtered_2), c("200", "300"))
+  testthat::expect_identical(dim(filtered_2), c(3L, 2L))
+
+  filtered_3 <- filter_matrix(mat, n = 3L)
+  testthat::expect_identical(colnames(filtered_3), "300")
+  testthat::expect_identical(dim(filtered_3), c(3L, 1L))
+
+  filtered_4 <- filter_matrix(mat, n = 4L)
+  testthat::expect_identical(dim(filtered_4), c(3L, 0L))
+  testthat::expect_identical(rownames(filtered_4), c("A", "B", "C"))
+
+  norm_fn <- normalize_peaks()
+  pks <- cbind(mz = c(100, 200), intensity = c(25, 50))
+  res <- testthat::expect_no_warning(norm_fn(pks))
+  testthat::expect_equal(res[, 1L], c(100, 200), tolerance = 1e-12)
+  testthat::expect_equal(res[, 2L], c(50, 100), tolerance = 1e-12)
+  testthat::expect_identical(norm_fn(res), res)
+
+  empty_pks <- matrix(numeric(0), nrow = 0L, ncol = 2L)
+  testthat::expect_no_warning(
+    testthat::expect_identical(norm_fn(empty_pks), empty_pks)
+  )
+
+  zero_pks <- cbind(mz = c(100, 200), intensity = c(0, 0))
+  testthat::expect_identical(norm_fn(zero_pks), zero_pks)
+
+  neg_pks <- cbind(mz = c(100, 200), intensity = c(-10, -5))
+  testthat::expect_identical(norm_fn(neg_pks), neg_pks)
+})
+
+testthat::test_that("spectra conversion and matrix helpers round-trip", {
+  sub_df <- load_miadb_df()[3:12, ]
+  sp <- Spectra::Spectra(sub_df)
+  rownames(sp@backend@spectraData) <- paste0("custom_", seq_along(sp))
+  testthat::expect_s4_class(sp, "Spectra")
+  testthat::expect_identical(length(sp), 10L)
+
+  roundtrip_df <- spectra_to_df(sp)
+  testthat::expect_identical(nrow(roundtrip_df), 10L)
+  testthat::expect_identical(.row_names_info(roundtrip_df, type = 1L), -10L)
+  testthat::expect_equal(roundtrip_df$mz, sub_df$mz)
+  testthat::expect_equal(roundtrip_df$intensity, sub_df$intensity)
+
+  sp_harm <- harmonize_mzs(sp, dalton = 0.01, ppm = 30)
+  testthat::expect_s4_class(sp_harm, "Spectra")
+
+  sp_bin_sparse <- Spectra::bin(sp_harm, binSize = 0.01, zero.rm = TRUE) |>
+    Spectra::applyProcessing()
+  sp_bin_dense <- Spectra::bin(sp_harm, binSize = 0.01, zero.rm = FALSE) |>
+    Spectra::applyProcessing()
+
+  m_sparse <- create_matrix(sp_bin_sparse, name = sp_bin_sparse$SKELETON)
+  m_dense <- create_matrix(sp_bin_dense, name = sp_bin_dense$SKELETON)
+  testthat::expect_equal(m_sparse, m_dense)
+
+  m_filt <- filter_matrix(m_sparse, n = 2L)
+  m_fixed <- refine_feature_mzs(
+    m_filt,
+    spectra = sp_harm,
+    dalton = 0.01,
+    ppm = 30,
+    decimals = 4L
+  )
+  testthat::expect_identical(nrow(m_fixed), 10L)
+  testthat::expect_true(ncol(m_fixed) <= ncol(m_filt))
+})
+
+testthat::test_that("create_matrix handles empty, fast, sparse, dup m/z", {
+  mat_0 <- create_matrix(Spectra::Spectra(), name = character(0))
+  testthat::expect_identical(dim(mat_0), c(0L, 0L))
+
+  df_no_pks <- make_spectra_df(
+    c("A", "B"),
+    list(numeric(0), numeric(0))
+  )
+  mat_no_pks <- create_matrix(
+    Spectra::Spectra(df_no_pks),
+    name = c("A", "B")
+  )
+  testthat::expect_identical(dim(mat_no_pks), c(2L, 0L))
+  testthat::expect_identical(rownames(mat_no_pks), c("A", "B"))
+
+  df_one_empty <- make_spectra_df(
+    c("A", "B"),
+    list(c(100, 200), numeric(0)),
+    list(c(10, 20), numeric(0))
+  )
+  mat_one_empty <- create_matrix(
+    Spectra::Spectra(df_one_empty),
+    name = c("A", "B")
+  )
+  testthat::expect_identical(
+    mat_one_empty,
+    matrix(
+      c(10, 0, 20, 0),
+      nrow = 2L,
+      ncol = 2L,
+      dimnames = list(c("A", "B"), c("100", "200"))
+    )
+  )
+
+  df_same <- make_spectra_df(
+    c("S1", "S2"),
+    list(c(100, 200), c(100, 200)),
+    list(c(0, 10), c(0, 20))
+  )
+  testthat::expect_identical(
+    create_matrix(Spectra::Spectra(df_same), name = c("S1", "S2")),
+    matrix(
+      c(10, 20),
+      nrow = 2L,
+      ncol = 1L,
+      dimnames = list(c("S1", "S2"), "200")
+    )
+  )
+
+  df_mid_diff <- make_spectra_df(
+    c("S1", "S2", "S3"),
+    list(c(100, 200), c(100, 300), c(100, 200)),
+    list(c(10, 20), c(30, 40), c(50, 60))
+  )
+  mat_mid <- create_matrix(
+    Spectra::Spectra(df_mid_diff),
+    name = df_mid_diff$SKELETON
+  )
+  expected_mid <- matrix(
+    c(10, 30, 50, 20, 0, 60, 0, 40, 0),
+    nrow = 3L,
+    ncol = 3L,
+    dimnames = list(c("S1", "S2", "S3"), c("100", "200", "300"))
+  )
+  testthat::expect_identical(mat_mid, expected_mid)
+
+  df_dup_mz <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 100.0, 200.0), c(100.0, 300.0)),
+    list(c(10.0, 25.0, 50.0), c(5.0, 10.0))
+  )
+  mat_dup_mz <- create_matrix(
+    Spectra::Spectra(df_dup_mz),
+    name = c("A", "B")
+  )
+  testthat::expect_identical(mat_dup_mz["A", "100"], 35.0)
+})
+
+testthat::test_that("harmonize_mzs and refine_feature_mzs respect tolerances", {
+  sp_empty <- Spectra::Spectra()
+  testthat::expect_s4_class(
+    harmonize_mzs(sp_empty, dalton = 0.01, ppm = 30),
+    "Spectra"
+  )
+  mat_one <- matrix(
+    1,
+    nrow = 1L,
+    ncol = 1L,
+    dimnames = list("S1", "100.12345")
+  )
+  fixed_empty <- refine_feature_mzs(
+    mat_one,
+    spectra = sp_empty,
+    dalton = 0.01,
+    ppm = 30,
+    decimals = 2L
+  )
+  testthat::expect_identical(colnames(fixed_empty), "100.12")
+
+  df_empty_pks <- make_spectra_df(
+    c("A", "B"),
+    list(numeric(0), numeric(0))
+  )
+  sp_empty_pks <- Spectra::Spectra(df_empty_pks)
+  testthat::expect_identical(
+    Spectra::mz(harmonize_mzs(sp_empty_pks, dalton = 0.01, ppm = 30)),
+    Spectra::mz(sp_empty_pks)
+  )
+
+  df_h <- make_spectra_df(
+    c("A", "B", "C"),
+    list(
+      c(50.0, 99.875, 1000.000, 2000.000),
+      c(50.0, 100.125, 1000.500, 2000.750),
+      numeric(0)
+    ),
+    list(c(10, 20, 30, 40), c(10, 20, 30, 40), numeric(0))
+  )
+  sp_h <- harmonize_mzs(Spectra::Spectra(df_h), dalton = 0.25, ppm = 500)
+  mzs_h <- as.list(Spectra::mz(sp_h))
+  testthat::expect_equal(
+    mzs_h[[1L]],
+    c(50.0, 100.0, 1000.25, 2000.375),
+    tolerance = 1e-10
+  )
+  testthat::expect_equal(
+    mzs_h[[2L]],
+    c(50.0, 100.0, 1000.25, 2000.375),
+    tolerance = 1e-10
+  )
+  testthat::expect_identical(mzs_h[[3L]], numeric(0))
+
+  mat_0col <- matrix(
+    0,
+    nrow = 2L,
+    ncol = 0L,
+    dimnames = list(c("A", "B"), NULL)
+  )
+  testthat::expect_identical(
+    refine_feature_mzs(mat_0col, sp_h, dalton = 0.01, ppm = 30, decimals = 2L),
+    mat_0col
+  )
+
+  sp_orig <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.5, 200.125)),
+    list(c(50, 100))
+  ))
+  feat_unique <- matrix(
+    c(10, 20, 30, 40),
+    nrow = 2L,
+    ncol = 2L,
+    dimnames = list(c("S1", "S2"), c("100.00", "200.00"))
+  )
+  fixed_unique <- refine_feature_mzs(
+    feat_unique,
+    spectra = sp_orig,
+    dalton = 0.5,
+    ppm = 0,
+    decimals = 3L
+  )
+  testthat::expect_identical(colnames(fixed_unique), c("100.5", "200.125"))
+  testthat::expect_identical(as.vector(fixed_unique), c(10, 20, 30, 40))
+
+  feat_dup <- matrix(
+    c(1, 2, 3, 4, 5, 6),
+    nrow = 2L,
+    ncol = 3L,
+    dimnames = list(c("S1", "S2"), c("100.001", "100.004", "300.5"))
+  )
+  fixed_dup <- refine_feature_mzs(
+    feat_dup,
+    spectra = sp_orig,
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 2L
+  )
+  testthat::expect_identical(colnames(fixed_dup), c("100", "300.5"))
+  testthat::expect_identical(
+    fixed_dup,
+    matrix(
+      c(4, 6, 5, 6),
+      nrow = 2L,
+      ncol = 2L,
+      dimnames = list(c("S1", "S2"), c("100", "300.5"))
+    )
+  )
+})
+
+testthat::test_that("refine_feature_mzs clamps negative weights and 1 peak", {
+  # Negative and zero intensities both receive weight max(0, I) + 1 = 1
+  sp_neg_zero <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.0, 100.2)),
+    list(c(-5.0, 0.0))
+  ))
+  feat_nz <- matrix(10, nrow = 1L, ncol = 1L, dimnames = list("A", "100.1"))
+  res_nz <- refine_feature_mzs(
+    feat_nz,
+    spectra = sp_neg_zero,
+    dalton = 0.25,
+    ppm = 0,
+    decimals = 4L
+  )
+  testthat::expect_identical(colnames(res_nz), "100.1")
+
+  # Zero intensity (weight 1) + intensity 3 (weight 4): (100*1 + 100.2*4)/5
+  sp_w <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.0, 100.2)),
+    list(c(0.0, 3.0))
+  ))
+  res_w <- refine_feature_mzs(
+    feat_nz,
+    spectra = sp_w,
+    dalton = 0.25,
+    ppm = 0,
+    decimals = 4L
+  )
+  testthat::expect_identical(colnames(res_w), "100.16")
+
+  # Single-peak spectra through harmonize_mzs, create_matrix, refine_feature_mzs
+  sp_single <- Spectra::Spectra(make_spectra_df(
+    c("A", "B"),
+    list(150.1234, 150.1236),
+    list(100, 100)
+  ))
+  sp_single_h <- harmonize_mzs(sp_single, dalton = 0.01, ppm = 30)
+  m_single <- create_matrix(sp_single_h, name = sp_single_h$SKELETON)
+  m_single_r <- refine_feature_mzs(
+    m_single,
+    spectra = sp_single_h,
+    dalton = 0.01,
+    ppm = 30,
+    decimals = 4L
+  )
+  testthat::expect_identical(dim(m_single_r), c(2L, 1L))
+  testthat::expect_identical(colnames(m_single_r), "150.1235")
+})
+
+testthat::test_that("preprocess_spectra keeps NA TITLE and trims labels", {
+  sp <- Spectra::Spectra(make_spectra_df(
+    c("A", "A", "B", "B"),
+    list(c(100.0, 150.0), c(100.0, 160.0), c(200.0, 250.0), c(200.0, 260.0)),
+    TITLE = c("t1", NA, "t1", NA),
+    precursorMz = rep(300.0, 4L)
+  ))
+  out <- preprocess_spectra(sp, dalton = 0.01, ppm = 30, intensity_min = 0)
+  testthat::expect_identical(length(out), 3L)
+  testthat::expect_setequal(out$SKELETON, c("A", "A", "B"))
+
+  testthat::expect_identical(
+    normalize_skeleton_labels(c("  A+B ", "\tC\n", NA_character_)),
+    c("A.B", "C", NA_character_)
+  )
+})

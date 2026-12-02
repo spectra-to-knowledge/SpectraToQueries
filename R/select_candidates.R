@@ -1,44 +1,65 @@
-#' Weight of the redundancy penalty in `select_mrmr_ions()`: score =
-#' best conjunctive MCC - weight * mean |phi| with already selected ions, phi
-#' computed on negative-class spectra only. Empirical choice, not derived.
+#' @title Compute absolute binary phi correlation matrix without warnings
 #' @keywords internal
 #' @noRd
-mrmr_redundancy_weight <- 0.3
+compute_abs_phi <- function(neg_mat) {
+  p <- ncol(neg_mat)
+  phi_mat <- matrix(0.0, nrow = p, ncol = p)
+  n <- nrow(neg_mat)
+  if (n <= 1L || p == 0L) {
+    return(phi_mat)
+  }
+  cs <- colSums(neg_mat)
+  varying <- which(cs > 0L & cs < n)
+  if (length(varying) == 1L) {
+    phi_mat[varying, varying] <- 1.0
+  } else if (length(varying) >= 2L) {
+    sub_x <- neg_mat[, varying, drop = FALSE]
+    storage.mode(sub_x) <- "double"
+    p_vec <- cs[varying] / n
+    sd_vec <- sqrt(p_vec * (1.0 - p_vec))
+    cov_mat <- crossprod(sub_x) / n - tcrossprod(p_vec)
+    phi_sub <- abs(cov_mat / tcrossprod(sd_vec))
+    phi_sub[phi_sub > 1.0] <- 1.0
+    diag(phi_sub) <- 1.0
+    phi_mat[varying, varying] <- phi_sub
+  }
+  phi_mat
+}
 
 #' @title Select greedy hitting-set cover among 100%-recall diagnostic ions
 #' @keywords internal
 #' @noRd
 select_hitting_set_ions <- function(cand_recall, neg_mat, ions_max) {
-  selected <- 1L
+  selected <- integer(ions_max)
+  n_sel <- 1L
+  selected[1L] <- 1L
   diag_pool <- which(cand_recall == 1)
   if (length(diag_pool) == 0L) {
-    return(selected)
+    return(selected[seq_len(n_sel)])
   }
 
   d_first <- diag_pool[1L]
-  if (!(d_first %in% selected) && length(selected) < ions_max) {
-    selected <- c(selected, d_first)
+  if (!(d_first %in% selected[seq_len(n_sel)]) && n_sel < ions_max) {
+    n_sel <- n_sel + 1L
+    selected[n_sel] <- d_first
   }
   diag_fp_vec <- neg_mat[, d_first]
-  rem_diag <- setdiff(diag_pool, selected)
+  rem_diag <- setdiff(diag_pool, selected[seq_len(n_sel)])
 
-  while (
-    length(rem_diag) > 0L &&
-      any(diag_fp_vec) &&
-      length(selected) < ions_max
-  ) {
+  while (length(rem_diag) > 0L && any(diag_fp_vec) && n_sel < ions_max) {
     fp_after <- colSums(diag_fp_vec & neg_mat[, rem_diag, drop = FALSE])
     min_pos <- which.min(fp_after)
     if (fp_after[min_pos] < sum(diag_fp_vec)) {
       chosen_d <- rem_diag[min_pos]
-      selected <- c(selected, chosen_d)
+      n_sel <- n_sel + 1L
+      selected[n_sel] <- chosen_d
       diag_fp_vec <- diag_fp_vec & neg_mat[, chosen_d]
       rem_diag <- rem_diag[-min_pos]
     } else {
       break
     }
   }
-  selected
+  selected[seq_len(n_sel)]
 }
 
 #' @title Fill remaining ion slots via forward conjunctive MCC and mRMR
@@ -51,7 +72,8 @@ select_forward_mrmr_ions <- function(
   neg_mat,
   phi_mat,
   is_group,
-  ions_max
+  ions_max,
+  mrmr_redundancy_weight = 0.3
 ) {
   n_pos <- sum(is_group)
   total_spectra <- nrow(sub_mat)
@@ -60,8 +82,16 @@ select_forward_mrmr_ions <- function(
 
   n_unique <- ncol(sub_mat)
   remaining <- setdiff(seq_len(n_unique), selected)
-  active_conjs <- lapply(selected, function(idx) sub_mat[, idx])
-  active_mccs <- cand_mcc[selected]
+  n_sel <- length(selected)
+  sel_buf <- integer(max(n_sel, ions_max))
+  sel_buf[seq_len(n_sel)] <- selected
+
+  max_active <- max(n_sel, ions_max) * 2L
+  active_conjs <- vector("list", max_active)
+  active_mccs <- numeric(max_active)
+  n_active <- n_sel
+  active_conjs[seq_len(n_sel)] <- lapply(selected, function(idx) sub_mat[, idx])
+  active_mccs[seq_len(n_sel)] <- cand_mcc[selected]
 
   # Track raw which.max(mccs_k) across active conjunctions incrementally
   cache <- new.env(parent = emptyenv())
@@ -93,12 +123,13 @@ select_forward_mrmr_ions <- function(
     }
   }
 
-  for (k_id in seq_along(active_conjs)) {
+  for (k_id in seq_len(n_active)) {
     update_conj_cache(active_conjs[[k_id]], k_id)
   }
 
-  while (length(selected) < ions_max && length(remaining) > 0L) {
-    redundancy <- rowMeans(phi_mat[remaining, selected, drop = FALSE])
+  while (n_sel < ions_max && length(remaining) > 0L) {
+    sel_view <- sel_buf[seq_len(n_sel)]
+    redundancy <- rowMeans(phi_mat[remaining, sel_view, drop = FALSE])
     rk <- cache$k[remaining]
     rmcc <- cache$mcc[remaining]
     improved <- rk > 0L & rmcc > active_mccs[pmax(1L, rk)]
@@ -110,22 +141,25 @@ select_forward_mrmr_ions <- function(
     scores <- best_conj_mcc - mrmr_redundancy_weight * redundancy
     best_pos <- which.max(scores)
     chosen <- remaining[best_pos]
-    selected <- c(selected, chosen)
+    n_sel <- n_sel + 1L
+    sel_buf[n_sel] <- chosen
     remaining <- remaining[-best_pos]
 
     chosen_vec <- sub_mat[, chosen]
-    active_conjs[[length(active_conjs) + 1L]] <- chosen_vec
-    active_mccs <- c(active_mccs, cand_mcc[chosen])
-    update_conj_cache(chosen_vec, length(active_conjs))
+    n_active <- n_active + 1L
+    active_conjs[[n_active]] <- chosen_vec
+    active_mccs[n_active] <- cand_mcc[chosen]
+    update_conj_cache(chosen_vec, n_active)
 
     if (best_conj_mcc[best_pos] > cand_mcc[chosen]) {
       conj_vec <- active_conjs[[best_conj_k[best_pos]]] & chosen_vec
-      active_conjs[[length(active_conjs) + 1L]] <- conj_vec
-      active_mccs <- c(active_mccs, best_conj_mcc[best_pos])
-      update_conj_cache(conj_vec, length(active_conjs))
+      n_active <- n_active + 1L
+      active_conjs[[n_active]] <- conj_vec
+      active_mccs[n_active] <- best_conj_mcc[best_pos]
+      update_conj_cache(conj_vec, n_active)
     }
   }
-  selected
+  sel_buf[seq_len(n_sel)]
 }
 
 #' @title Select candidate ions via forward conjunction gain and mRMR
@@ -137,7 +171,8 @@ select_mrmr_ions <- function(
   cand_recall,
   nz_mat,
   is_group,
-  ions_max
+  ions_max,
+  mrmr_redundancy_weight = 0.3
 ) {
   n_cand <- length(cand_ions)
   if (n_cand <= 1L) {
@@ -164,8 +199,7 @@ select_mrmr_ions <- function(
 
   # False-positive (negative-class) binary phi correlation for redundancy
   neg_mat <- sub_mat[!is_group, , drop = FALSE]
-  phi_mat <- suppressWarnings(abs(stats::cor(neg_mat)))
-  phi_mat[!is.finite(phi_mat)] <- 0.0
+  phi_mat <- compute_abs_phi(neg_mat)
 
   selected <- select_hitting_set_ions(cand_recall, neg_mat, ions_max)
   selected <- select_forward_mrmr_ions(
@@ -175,7 +209,8 @@ select_mrmr_ions <- function(
     neg_mat = neg_mat,
     phi_mat = phi_mat,
     is_group = is_group,
-    ions_max = ions_max
+    ions_max = ions_max,
+    mrmr_redundancy_weight = mrmr_redundancy_weight
   )
 
   cand_ions[selected]
@@ -192,7 +227,8 @@ extract_candidate_ions <- function(
   ions_max,
   precision_min,
   recall_min,
-  mcc_min
+  mcc_min,
+  mrmr_redundancy_weight = 0.3
 ) {
   groups_vec <- normalize_skeleton_labels(rownames(merged_mat))
   group_counts_tab <- table(groups_vec)
@@ -252,16 +288,18 @@ extract_candidate_ions <- function(
     return(list())
   }
 
-  groups <- sort(unique(ions_df$group), method = "radix")
+  group_rows <- split(seq_len(nrow(ions_df)), ions_df$group)
+  groups <- sort(names(group_rows), method = "radix")
   ions_list <- lapply(groups, function(g) {
-    sub_df <- ions_df[ions_df$group == g, , drop = FALSE]
+    idx <- group_rows[[g]]
     select_mrmr_ions(
-      cand_ions = sub_df$ion,
-      cand_mcc = sub_df$mcc,
-      cand_recall = sub_df$recall,
+      cand_ions = ions_df$ion[idx],
+      cand_mcc = ions_df$mcc[idx],
+      cand_recall = ions_df$recall[idx],
       nz_mat = nz_mat,
       is_group = groups_vec == g,
-      ions_max = ions_max
+      ions_max = ions_max,
+      mrmr_redundancy_weight = mrmr_redundancy_weight
     )
   })
   names(ions_list) <- groups
