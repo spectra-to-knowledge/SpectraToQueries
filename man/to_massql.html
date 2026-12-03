@@ -268,7 +268,13 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </section>
 <section id="usage" class="level3">
 <h3 class="anchored" data-anchor-id="usage">Usage</h3>
-<pre><code class="language-R">to_massql(query, dalton = 0.01, ppm = 30, intensity_min = 0)
+<pre><code class="language-R">to_massql(
+  query,
+  dalton = 0.01,
+  ppm = 30,
+  intensity_min = 0,
+  query_sep = " ||| "
+)
 </code></pre>
 </section>
 <section id="arguments" class="level3">
@@ -306,6 +312,14 @@ Relative m/z tolerance in parts per million, added to <code>dalton</code>. Defau
 Minimal relative intensity threshold in percent (<code>INTENSITYPERCENT</code>). Omitted when <code style="white-space: pre;">&lt;= 0</code>. Default is <code>0.0</code>.
 </td>
 </tr>
+<tr>
+<td style="white-space: collapse; font-family: monospace; vertical-align: top">
+<code id="query_sep">query_sep</code>
+</td>
+<td>
+Separator string used to join independent MassQL queries from unfactorable disjunctions (default <code>” ||| “</code>, the GNPS/MassQL batch separator), or <code>NULL</code> to return a <code>list</code> of character vectors of standalone MassQL queries.
+</td>
+</tr>
 </tbody></table>
 </section>
 <section id="details" class="level3">
@@ -324,11 +338,11 @@ Minimal relative intensity threshold in percent (<code>INTENSITYPERCENT</code>).
 </li>
 </ul>
 <p><code>spectra_to_queries()</code> computes MCC with the same windows (for <code>MS2NL</code>, <code>dalton</code>, or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) and the same intensity rule (relative intensity <code style="white-space: pre;">&gt; min(intensity_min, 99)</code>, as MassQL applies <code>INTENSITYPERCENT</code>). Remaining differences: MassQL <code>MS2NL</code> bounds are strict where the pipeline’s are closed, <code>MS2PROD</code> windows are rounded up to 1e-6 Da, and <code>OR</code> groups use the window of their largest m/z.</p>
-<p>Expressions are expanded to disjunctive normal form and absorbed (<code>A | (A &amp; B) = A</code>). When all clauses share a common conjunction and differ by one ion of the same type, one <code style="white-space: pre;">MS2PROD=(a OR b)</code> or <code style="white-space: pre;">MS2NL=(a OR b)</code> condition is emitted. Otherwise one MassQL query per clause is returned, joined by <code>” ; “</code>; split on <code>” ; “</code> and run each query separately, as the MassQL grammar has no query separator.</p>
+<p>Expressions are expanded to disjunctive normal form and absorbed (<code>A | (A &amp; B) = A</code>). When all clauses share a common conjunction and differ by one ion of the same type, one <code style="white-space: pre;">MS2PROD=(a OR b)</code> or <code style="white-space: pre;">MS2NL=(a OR b)</code> condition is emitted. Otherwise one standalone MassQL query per clause is generated and joined using <code>query_sep</code> (default <code>” ||| “</code>, the GNPS/MassQL batch query separator), or returned as a character vector of individual queries inside a <code>list</code> when <code>query_sep = NULL</code>.</p>
 </section>
 <section id="value" class="level3">
 <h3 class="anchored" data-anchor-id="value">Value</h3>
-<p>Character vector of MassQL query strings.</p>
+<p>Character vector of MassQL query strings, or when <code>query_sep = NULL</code> an unnamed <code>list</code> of character vectors of standalone MassQL queries.</p>
 </section>
 <section id="references" class="level3">
 <h3 class="anchored" data-anchor-id="references">References</h3>

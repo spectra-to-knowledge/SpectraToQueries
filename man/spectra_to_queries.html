@@ -281,7 +281,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   mcc_min = 0,
   precision_min = 0,
   recall_min = 0,
-  zero_val = 0
+  zero_val = 0,
+  mrmr_redundancy_weight = 0.3,
+  verbose = FALSE
 )
 </code></pre>
 </section>
@@ -325,7 +327,7 @@ Decimal places for reported m/z values and MCC; MCC ties are resolved at this pr
 <code id="intensity_min">intensity_min</code>
 </td>
 <td>
-Relative intensity threshold in percent of the base peak (0 to 100). Candidate discovery keeps peaks <code style="white-space: pre;">&gt;= intensity_min</code>; MCC is computed with peaks <code style="white-space: pre;">&gt; min(intensity_min, 99)</code>, as MassQL applies <code>INTENSITYPERCENT</code>. Default is <code>0.0</code> (all peaks).
+Relative intensity threshold in percent of the base peak (0 to 100). Candidate discovery normalizes after precursor peak removal and keeps peaks <code style="white-space: pre;">&gt;= intensity_min</code> (yielding a candidate superset); MCC evaluation normalizes to each raw spectrum’s base peak and keeps peaks <code style="white-space: pre;">&gt; min(intensity_min, 99)</code> when <code>intensity_min &gt; 0</code>, matching MassQL <code>INTENSITYPERCENT</code>. Default is <code>0.0</code> (all peaks).
 </td>
 </tr>
 <tr>
@@ -392,6 +394,22 @@ Minimal single-ion recall (pre-filter before MCC). Default is <code>0.0</code>.
 Feature filter: fragment and neutral-loss features whose relative intensity (0 to 100 per spectrum), summed over all spectra, is <code style="white-space: pre;">&lt;= zero_val</code> are not evaluated. Default is <code>0.0</code> (drop all-zero features).
 </td>
 </tr>
+<tr>
+<td style="white-space: collapse; font-family: monospace; vertical-align: top">
+<code id="mrmr_redundancy_weight">mrmr_redundancy_weight</code>
+</td>
+<td>
+Non-negative weight applied to the mean absolute negative-class <code>phi</code> correlation penalty during forward mRMR candidate selection (<code>score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi</code>). Set to <code>0</code> to disable redundancy penalization. Default is <code>0.3</code> (empirical heuristic from Szwarc et al.&nbsp;2025).
+</td>
+</tr>
+<tr>
+<td style="white-space: collapse; font-family: monospace; vertical-align: top">
+<code id="verbose">verbose</code>
+</td>
+<td>
+Logical scalar; if <code>TRUE</code>, prints pipeline progress messages. Default is <code>FALSE</code>.
+</td>
+</tr>
 </tbody></table>
 </section>
 <section id="details" class="level3">
@@ -399,13 +417,13 @@ Feature filter: fragment and neutral-loss features whose relative intensity (0 t
 <p>For each skeleton class with at least <code>n_skel_min</code> spectra, the pipeline:</p>
 <ol>
 <li>
-<p>Normalizes MS2 intensities, removes sub-threshold and non-positive neutral-loss peaks (spectra without a finite positive <code>precursorMz</code> keep fragments and are excluded from neutral-loss matching), aligns m/z values across spectra using intensity-weighted consensus centroids within <code>dalton + mz * ppm / 1e6</code>, and drops non-positive rounded candidate features.</p>
+<p>Normalizes MS2 intensities after precursor peak removal, removes sub-threshold and non-positive neutral-loss peaks (spectra without a finite positive <code>precursorMz</code> keep fragments and are excluded from neutral-loss matching), aligns m/z values across spectra using intensity-weighted consensus centroids within <code>dalton + mz * ppm / 1e6</code>, and drops non-positive rounded candidate features. Because precursor peaks are removed before base-peak normalization during discovery, discovery yields a superset relative to step 2 when <code>intensity_min &gt; 0</code>.</p>
 </li>
 <li>
-<p>Evaluates candidate fragment and neutral-loss centroids against the input spectra after <code>intensity_min</code> filtering only. A neutral loss <code>nl</code> matches a peak within <code>dalton</code> (or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) of <code>precursor_mz - nl &gt; 0</code>, the window of the emitted MassQL <code>MS2NL</code> condition.</p>
+<p>Evaluates candidate fragment and neutral-loss centroids against the input spectra normalized to each raw spectrum’s base peak (keeping peaks with relative intensity <code style="white-space: pre;">&gt; min(intensity_min, 99)</code> when <code>intensity_min &gt; 0</code>), matching MassQL <code>INTENSITYPERCENT</code>. A neutral loss <code>nl</code> matches a peak within <code>dalton</code> (or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) of <code>precursor_mz - nl &gt; 0</code>, the window of the emitted MassQL <code>MS2NL</code> condition.</p>
 </li>
 <li>
-<p>Selects up to <code>ions_max</code> candidate ions per skeleton using greedy hitting-set pruning on 100%-recall ions followed by forward conjunctive MCC selection with negative-class correlation penalty (mRMR).</p>
+<p>Selects up to <code>ions_max</code> candidate ions per skeleton using greedy hitting-set pruning on 100%-recall ions followed by forward conjunctive MCC selection with negative-class <code>phi</code> correlation penalty weighted by <code>mrmr_redundancy_weight</code> (mRMR).</p>
 </li>
 <li>
 <p>Prunes the power set of ion combinations via Branch-and-Bound when the optimistic zero-FP upper bound cannot reach the current best MCC.</p>
