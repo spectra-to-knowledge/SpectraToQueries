@@ -4,7 +4,7 @@
 \name{SpectraToQueries-package}
 \alias{SpectraToQueries}
 \alias{SpectraToQueries-package}
-\title{SpectraToQueries: Spectra to queries}
+\title{SpectraToQueries: Spectra to Queries}
 \description{
 \if{html}{\figure{logo.svg}{options: style='float: right' alt='logo' width='120'}}
 

@@ -155,15 +155,15 @@ a proof of concept with monoterpene indole alkaloids:
 
 ## Additional software credits
 
-  | Package          | Version    | Citation                                                                 |
-  | :---             | :---       | :---                                                                     |
-  | base             | 4.6.2      | R Core Team (2026)                                                       |
-  | BiocManager      | 1.30.27    | Morgan and Ramos (2025)                                                  |
-  | BiocVersion      | 3.23.1     | Morgan (2025)                                                            |
-  | grateful         | 0.3.1      | Rodriguez-Sanchez and Jackson (2025)                                     |
-  | MsBackendMgf     | 1.20.1     | Gatto et al. (2026)                                                      |
-  | Spectra          | 1.22.2     | Rainer et al. (2022)                                                     |
-  | SpectraToQueries | 0.0.0.9002 | Rutz and Szwarc (2025); <span class="nocase">Szwarc et al.</span> (2025) |
+  | Package          | Version | Citation                                                                 |
+  | :---             | :---    | :---                                                                     |
+  | base             | 4.6.2   | R Core Team (2026)                                                       |
+  | BiocManager      | 1.30.27 | Morgan and Ramos (2025)                                                  |
+  | BiocVersion      | 3.23.1  | Morgan (2025)                                                            |
+  | grateful         | 0.3.1   | Rodriguez-Sanchez and Jackson (2025)                                     |
+  | MsBackendMgf     | 1.20.1  | Gatto et al. (2026)                                                      |
+  | Spectra          | 1.22.2  | Rainer et al. (2022)                                                     |
+  | SpectraToQueries | 0.1.0   | <span class="nocase">Szwarc et al.</span> (2025); Rutz and Szwarc (2026) |
 
 <div id="refs" class="references csl-bib-body hanging-indent">
 
@@ -214,14 +214,14 @@ Packages*. <https://pakillo.github.io/grateful/>.
 
 </div>
 
-<div id="ref-SpectraToQueries2025a" class="csl-entry">
+<div id="ref-SpectraToQueries2026" class="csl-entry">
 
-Rutz, Adriano, and Sarah Szwarc. 2025. *SpectraToQueries: Spectra to
+Rutz, Adriano, and Sarah Szwarc. 2026. *SpectraToQueries: Spectra to
 Queries*.
 
 </div>
 
-<div id="ref-SpectraToQueries2025b" class="csl-entry">
+<div id="ref-SpectraToQueries2025" class="csl-entry">
 
 <span class="nocase">Szwarc, Sarah, Adriano Rutz, Kyungha Lee, et
 al.</span> 2025. “Translating Community-Wide Spectral Library into

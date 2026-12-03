@@ -1,4 +1,4 @@
-# SpectraToQueries (development version)
+# SpectraToQueries 0.1.0
 
 ## New features
 
@@ -53,12 +53,19 @@
   `build_feature_matrix()`.
 - Sorted disjunctive normal form clauses once by ascending length in
   `drop_superset_clauses()` to skip impossible superset checks.
+- Replaced `duplicated(..., MARGIN = 2L)` in `select_mrmr_ions()` with
+  `dedup_binary_cols()` using `colSums()` bucketing and 32-row `packBits()`
+  refinement.
+- Replaced the double dense transpose in `refine_feature_mzs()` with sparse
+  nonzero column collapsing (`collapse_feature_cols()`).
 
 ## Documentation
 
-- `?to_massql` documents the tolerance modifiers, the remaining boundary
-  differences from the matching used for MCC, and `query_sep` / `" ||| "` batch
-  query formatting.
+- `?to_massql` documents the tolerance modifiers, upstream `massql` (2026.3.14)
+  boundary behavior (`MS2PROD` and `MS2NL` strict open bounds, `TOLERANCEMZ=0`
+  returning no matches, `INTENSITYPERCENT=` evaluated as closed `>=` without a
+  99% cap vs. `INTENSITYPERCENT>` strict `>` capped at 99%), and `query_sep` /
+  `" ||| "` batch query formatting.
 - `?spectra_to_queries` states the MCC definition, discovery vs. evaluation
   normalization base, and the meaning of `dalton`, `ppm`, `zero_val`,
   `n_skel_min`, `mrmr_redundancy_weight`, and `verbose`.
