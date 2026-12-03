@@ -472,13 +472,13 @@ testthat::test_that("dedup_binary_cols matches duplicated(..., MARGIN = 2L)", {
   )
   expect_dedup_eq(m_mixed)
 
-  # Early exit during word refinement (!any(in_dup)): same colSums, distinct in first 32 rows
+  # Early exit during word refinement (!any(in_dup)): distinct in rows 1..32
   m_early <- matrix(FALSE, nrow = 40L, ncol = 2L)
   m_early[1L, 1L] <- TRUE
   m_early[2L, 2L] <- TRUE
   expect_dedup_eq(m_early)
 
-  # Bit-32-only (0x80000000 -> NA_integer_ from packBits) duplicates + distinct bit-31
+  # Bit-32-only (0x80000000 -> NA_integer_ from packBits) + distinct bit-31
   m_bit32 <- matrix(FALSE, nrow = 32L, ncol = 3L)
   m_bit32[32L, 1L] <- TRUE
   m_bit32[32L, 2L] <- TRUE

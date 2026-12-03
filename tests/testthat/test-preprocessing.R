@@ -347,7 +347,7 @@ testthat::test_that("preprocess_spectra keeps NA TITLE and trims labels", {
   )
 })
 
-testthat::test_that("collapse_feature_cols matches rowsum transpose across branches", {
+testthat::test_that("collapse_feature_cols matches rowsum transpose", {
   # All-zero matrix with duplicate group labels (length(nz) == 0L)
   m_zero <- matrix(
     0.0,
@@ -361,7 +361,7 @@ testthat::test_that("collapse_feature_cols matches rowsum transpose across branc
     t(rowsum(t(m_zero), g_dup, reorder = FALSE))
   )
 
-  # Disjoint nonzeros across duplicate-group columns (anyDuplicated(lin_idx) == 0L)
+  # Disjoint nonzeros across duplicate columns (anyDuplicated(lin_idx) == 0L)
   m_disjoint <- matrix(
     c(10, 0, 0, 20, 30, 0),
     nrow = 2L,
