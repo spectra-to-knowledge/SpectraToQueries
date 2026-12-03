@@ -699,7 +699,6 @@ testthat::test_that("boundary guards cover MCC, empty hits, mixed OR", {
     ncol = 2L
   )
   neg_mat <- sub_mat[3:4, , drop = FALSE]
-  phi_mat <- matrix(0, nrow = 2L, ncol = 2L)
   is_group <- c(TRUE, TRUE, FALSE, FALSE)
   testthat::expect_identical(
     select_forward_mrmr_ions(
@@ -707,7 +706,6 @@ testthat::test_that("boundary guards cover MCC, empty hits, mixed OR", {
       cand_mcc = c(0, 1),
       sub_mat = sub_mat,
       neg_mat = neg_mat,
-      phi_mat = phi_mat,
       is_group = is_group,
       ions_max = 3L
     ),
@@ -719,7 +717,6 @@ testthat::test_that("boundary guards cover MCC, empty hits, mixed OR", {
       cand_mcc = c(0, 1),
       sub_mat = sub_mat,
       neg_mat = neg_mat,
-      phi_mat = phi_mat,
       is_group = is_group,
       ions_max = 2L
     ),

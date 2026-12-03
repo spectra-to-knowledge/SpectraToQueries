@@ -67,16 +67,28 @@ testthat::test_that("parse_query_ions validates strictly without warnings", {
   }
 })
 
-testthat::test_that("compute_abs_phi and mrmr_redundancy_weight work", {
+testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
   mat_0col <- matrix(logical(0), nrow = 3L, ncol = 0L)
   testthat::expect_identical(
-    compute_abs_phi(mat_0col),
+    compute_abs_phi_to_cols(mat_0col, integer(0)),
     matrix(0.0, nrow = 0L, ncol = 0L)
+  )
+
+  mat_0row <- matrix(logical(0), nrow = 0L, ncol = 2L)
+  testthat::expect_identical(
+    compute_abs_phi_to_cols(mat_0row, 1:2),
+    matrix(0.0, nrow = 2L, ncol = 2L)
   )
 
   mat_1row <- matrix(c(TRUE, FALSE), nrow = 1L, ncol = 2L)
   testthat::expect_identical(
-    compute_abs_phi(mat_1row),
+    compute_abs_phi_to_cols(mat_1row, 1:2),
+    matrix(0.0, nrow = 2L, ncol = 2L)
+  )
+
+  mat_const <- cbind(c(FALSE, FALSE, FALSE, FALSE), c(TRUE, TRUE, TRUE, TRUE))
+  testthat::expect_identical(
+    compute_abs_phi_to_cols(mat_const, 1:2),
     matrix(0.0, nrow = 2L, ncol = 2L)
   )
 
@@ -106,7 +118,14 @@ testthat::test_that("compute_abs_phi and mrmr_redundancy_weight work", {
     nrow = 4L,
     ncol = 5L
   )
-  phi <- testthat::expect_no_warning(compute_abs_phi(mat_mixed))
+  testthat::expect_identical(
+    compute_abs_phi_to_cols(mat_mixed, integer(0)),
+    matrix(0.0, nrow = 5L, ncol = 0L)
+  )
+
+  phi <- testthat::expect_no_warning(
+    compute_abs_phi_to_cols(mat_mixed, seq_len(5L))
+  )
   testthat::expect_equal(phi[1:2, ], matrix(0.0, nrow = 2L, ncol = 5L))
   testthat::expect_equal(phi[, 1:2], matrix(0.0, nrow = 5L, ncol = 2L))
   testthat::expect_equal(
@@ -114,9 +133,16 @@ testthat::test_that("compute_abs_phi and mrmr_redundancy_weight work", {
     abs(stats::cor(mat_mixed[, 3:5])),
     tolerance = 1e-12
   )
+  testthat::expect_equal(
+    compute_abs_phi_to_cols(mat_mixed, c(1L, 4L)),
+    phi[, c(1L, 4L)],
+    tolerance = 1e-12
+  )
 
   mat_1var <- mat_mixed[, c(1L, 3L), drop = FALSE]
-  phi_1var <- testthat::expect_no_warning(compute_abs_phi(mat_1var))
+  phi_1var <- testthat::expect_no_warning(
+    compute_abs_phi_to_cols(mat_1var, 1:2)
+  )
   testthat::expect_equal(
     phi_1var,
     matrix(c(0, 0, 0, 1), nrow = 2L, ncol = 2L)
@@ -193,6 +219,190 @@ testthat::test_that("compute_abs_phi and mrmr_redundancy_weight work", {
   )
   testthat::expect_identical(sel_no_pen, c("100_frag", "200_frag"))
   testthat::expect_identical(sel_hi_pen, c("100_frag", "300_frag"))
+
+  # Parity check against eager full-matrix stats::cor() oracle across
+  # multi-step selection, constant-negative columns, and 0/1-row neg_mat
+  oracle_select_mrmr <- function(
+    cand_ions,
+    cand_mcc,
+    cand_recall,
+    nz_mat,
+    is_group,
+    ions_max,
+    weight
+  ) {
+    is_frag <- is_frag_ion(cand_ions)
+    ord <- order(cand_mcc, cand_recall, is_frag, decreasing = TRUE)
+    cand_ions <- cand_ions[ord]
+    cand_mcc <- cand_mcc[ord]
+    cand_recall <- cand_recall[ord]
+    sub_m <- nz_mat[, cand_ions, drop = FALSE]
+    keep <- !duplicated(sub_m, MARGIN = 2L)
+    cand_ions <- cand_ions[keep]
+    cand_mcc <- cand_mcc[keep]
+    cand_recall <- cand_recall[keep]
+    sub_m <- sub_m[, keep, drop = FALSE]
+    neg_m <- sub_m[!is_group, , drop = FALSE]
+    p_n <- ncol(neg_m)
+    phi_m <- matrix(0.0, nrow = p_n, ncol = p_n)
+    if (nrow(neg_m) > 1L) {
+      cs <- colSums(neg_m)
+      v <- which(cs > 0L & cs < nrow(neg_m))
+      if (length(v) == 1L) {
+        phi_m[v, v] <- 1.0
+      } else if (length(v) >= 2L) {
+        phi_m[v, v] <- abs(stats::cor(neg_m[, v, drop = FALSE]))
+      }
+    }
+    sel <- select_hitting_set_ions(cand_recall, neg_m, ions_max)
+    rem <- setdiff(seq_len(p_n), sel)
+    n_pos <- sum(is_group)
+    n_tot <- nrow(sub_m)
+    active <- lapply(sel, function(i) sub_m[, i])
+    active_mcc <- cand_mcc[sel]
+    while (length(sel) < ions_max && length(rem) > 0L) {
+      red <- rowMeans(phi_m[rem, sel, drop = FALSE])
+      best_c <- vapply(
+        rem,
+        function(idx) {
+          c_vec <- sub_m[, idx]
+          best_m <- cand_mcc[idx]
+          for (k in seq_along(active)) {
+            comb <- active[[k]] & c_vec
+            m_val <- calc_mcc_vec(
+              sum(comb[is_group]),
+              sum(comb[!is_group]),
+              n_pos,
+              n_tot
+            )
+            if (m_val > active_mcc[k] && m_val > best_m) {
+              best_m <- m_val
+            }
+          }
+          best_m
+        },
+        numeric(1)
+      )
+      bp <- which.max(best_c - weight * red)
+      ch <- rem[bp]
+      sel <- c(sel, ch)
+      rem <- rem[-bp]
+      active <- c(active, list(sub_m[, ch]))
+      active_mcc <- c(active_mcc, cand_mcc[ch])
+      if (best_c[bp] > cand_mcc[ch]) {
+        best_k <- which.max(vapply(
+          active[-length(active)],
+          function(a) {
+            comb <- a & sub_m[, ch]
+            calc_mcc_vec(
+              sum(comb[is_group]),
+              sum(comb[!is_group]),
+              n_pos,
+              n_tot
+            )
+          },
+          numeric(1)
+        ))
+        active <- c(active, list(active[[best_k]] & sub_m[, ch]))
+        active_mcc <- c(active_mcc, best_c[bp])
+      }
+    }
+    cand_ions[sel]
+  }
+
+  set.seed(123L)
+  mat_big <- matrix(stats::runif(20L * 9L) < 0.45, nrow = 20L, ncol = 9L)
+  colnames(mat_big) <- sprintf("%d_frag", seq_len(9L) * 100L)
+  grp_big <- c(rep(TRUE, 6L), rep(FALSE, 14L))
+  # Force constant-FALSE and constant-TRUE negative columns
+  mat_big[!grp_big, 7L] <- FALSE
+  mat_big[!grp_big, 8L] <- TRUE
+  mat_big[grp_big, 7L] <- c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
+  mat_big[grp_big, 8L] <- c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE)
+  tp_b <- colSums(mat_big[grp_big, ])
+  fp_b <- colSums(mat_big[!grp_big, ])
+  mcc_b <- calc_mcc_vec(tp_b, fp_b, 6, 20)
+  rec_b <- tp_b / 6
+
+  for (w in c(0, 0.3, 0.5)) {
+    testthat::expect_identical(
+      select_mrmr_ions(
+        colnames(mat_big),
+        mcc_b,
+        rec_b,
+        mat_big,
+        grp_big,
+        ions_max = 4L,
+        mrmr_redundancy_weight = w
+      ),
+      oracle_select_mrmr(
+        colnames(mat_big),
+        mcc_b,
+        rec_b,
+        mat_big,
+        grp_big,
+        ions_max = 4L,
+        weight = w
+      )
+    )
+  }
+
+  # 0-row and 1-row neg_mat parity in select_mrmr_ions
+  for (n_neg in c(0L, 1L)) {
+    n_tot <- 4L + n_neg
+    m_edge <- matrix(
+      c(
+        TRUE,
+        TRUE,
+        FALSE,
+        FALSE,
+        rep(TRUE, n_neg),
+        TRUE,
+        FALSE,
+        TRUE,
+        FALSE,
+        rep(FALSE, n_neg),
+        FALSE,
+        TRUE,
+        TRUE,
+        FALSE,
+        rep(TRUE, n_neg),
+        FALSE,
+        FALSE,
+        TRUE,
+        TRUE,
+        rep(FALSE, n_neg)
+      ),
+      nrow = n_tot,
+      ncol = 4L
+    )
+    colnames(m_edge) <- sprintf("%d_frag", 1:4 * 100L)
+    g_edge <- c(rep(TRUE, 4L), rep(FALSE, n_neg))
+    tp_e <- colSums(m_edge[g_edge, , drop = FALSE])
+    fp_e <- colSums(m_edge[!g_edge, , drop = FALSE])
+    mcc_e <- calc_mcc_vec(tp_e, fp_e, 4, n_tot)
+    rec_e <- tp_e / 4
+    testthat::expect_identical(
+      select_mrmr_ions(
+        colnames(m_edge),
+        mcc_e,
+        rec_e,
+        m_edge,
+        g_edge,
+        ions_max = 3L,
+        mrmr_redundancy_weight = 0.3
+      ),
+      oracle_select_mrmr(
+        colnames(m_edge),
+        mcc_e,
+        rec_e,
+        m_edge,
+        g_edge,
+        ions_max = 3L,
+        weight = 0.3
+      )
+    )
+  }
 })
 
 testthat::test_that("extracted pipeline helpers handle boundaries and ties", {

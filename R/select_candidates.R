@@ -1,29 +1,41 @@
-#' @title Compute absolute binary phi correlation matrix without warnings
+#' @title Compute absolute binary phi correlations against target columns
 #' @keywords internal
 #' @noRd
-compute_abs_phi <- function(neg_mat) {
+compute_abs_phi_to_cols <- function(
+  neg_mat,
+  target_idx,
+  neg_cs = colSums(neg_mat),
+  p_vec = neg_cs / max(1L, nrow(neg_mat)),
+  sd_vec = sqrt(p_vec * (1.0 - p_vec)),
+  varying_mask = neg_cs > 0L & neg_cs < nrow(neg_mat)
+) {
   p <- ncol(neg_mat)
-  phi_mat <- matrix(0.0, nrow = p, ncol = p)
+  k <- length(target_idx)
+  out <- matrix(0.0, nrow = p, ncol = k)
   n <- nrow(neg_mat)
-  if (n <= 1L || p == 0L) {
-    return(phi_mat)
+  if (n <= 1L || p == 0L || k == 0L) {
+    return(out)
   }
-  cs <- colSums(neg_mat)
-  varying <- which(cs > 0L & cs < n)
-  if (length(varying) == 1L) {
-    phi_mat[varying, varying] <- 1.0
-  } else if (length(varying) >= 2L) {
-    sub_x <- neg_mat[, varying, drop = FALSE]
-    storage.mode(sub_x) <- "double"
-    p_vec <- cs[varying] / n
-    sd_vec <- sqrt(p_vec * (1.0 - p_vec))
-    cov_mat <- crossprod(sub_x) / n - tcrossprod(p_vec)
-    phi_sub <- abs(cov_mat / tcrossprod(sd_vec))
-    phi_sub[phi_sub > 1.0] <- 1.0
-    diag(phi_sub) <- 1.0
-    phi_mat[varying, varying] <- phi_sub
+  var_rows <- which(varying_mask)
+  if (length(var_rows) == 0L) {
+    return(out)
   }
-  phi_mat
+  p_var <- p_vec[var_rows]
+  sd_var <- sd_vec[var_rows]
+  for (m in seq_len(k)) {
+    j <- target_idx[m]
+    if (!varying_mask[j]) {
+      next
+    }
+    ones_j <- which(neg_mat[, j])
+    co_occ <- colSums(neg_mat[ones_j, var_rows, drop = FALSE])
+    cov_v <- co_occ / n - p_var * p_vec[j]
+    phi_v <- abs(cov_v / (sd_var * sd_vec[j]))
+    phi_v[phi_v > 1.0] <- 1.0
+    out[var_rows, m] <- phi_v
+    out[j, m] <- 1.0
+  }
+  out
 }
 
 #' @title Select greedy hitting-set cover among 100%-recall diagnostic ions
@@ -70,7 +82,6 @@ select_forward_mrmr_ions <- function(
   cand_mcc,
   sub_mat,
   neg_mat,
-  phi_mat,
   is_group,
   ions_max,
   mrmr_redundancy_weight = 0.3
@@ -127,9 +138,28 @@ select_forward_mrmr_ions <- function(
     update_conj_cache(active_conjs[[k_id]], k_id)
   }
 
+  use_phi <- mrmr_redundancy_weight > 0 &&
+    nrow(neg_mat) > 1L &&
+    n_sel < ions_max &&
+    length(remaining) > 0L
+  if (use_phi) {
+    neg_n <- nrow(neg_mat)
+    neg_cs <- colSums(neg_mat)
+    p_vec <- neg_cs / neg_n
+    sd_vec <- sqrt(p_vec * (1.0 - p_vec))
+    varying_mask <- neg_cs > 0L & neg_cs < neg_n
+    phi_sum <- rowSums(compute_abs_phi_to_cols(
+      neg_mat = neg_mat,
+      target_idx = selected,
+      neg_cs = neg_cs,
+      p_vec = p_vec,
+      sd_vec = sd_vec,
+      varying_mask = varying_mask
+    ))
+  }
+
   while (n_sel < ions_max && length(remaining) > 0L) {
-    sel_view <- sel_buf[seq_len(n_sel)]
-    redundancy <- rowMeans(phi_mat[remaining, sel_view, drop = FALSE])
+    redundancy <- if (use_phi) phi_sum[remaining] / n_sel else 0.0
     rk <- cache$k[remaining]
     rmcc <- cache$mcc[remaining]
     improved <- rk > 0L & rmcc > active_mccs[pmax(1L, rk)]
@@ -144,6 +174,18 @@ select_forward_mrmr_ions <- function(
     n_sel <- n_sel + 1L
     sel_buf[n_sel] <- chosen
     remaining <- remaining[-best_pos]
+
+    if (use_phi && n_sel < ions_max && length(remaining) > 0L) {
+      phi_sum <- phi_sum +
+        compute_abs_phi_to_cols(
+          neg_mat = neg_mat,
+          target_idx = chosen,
+          neg_cs = neg_cs,
+          p_vec = p_vec,
+          sd_vec = sd_vec,
+          varying_mask = varying_mask
+        )[, 1L]
+    }
 
     chosen_vec <- sub_mat[, chosen]
     n_active <- n_active + 1L
@@ -261,7 +303,6 @@ select_mrmr_ions <- function(
 
   # False-positive (negative-class) binary phi correlation for redundancy
   neg_mat <- sub_mat[!is_group, , drop = FALSE]
-  phi_mat <- compute_abs_phi(neg_mat)
 
   selected <- select_hitting_set_ions(cand_recall, neg_mat, ions_max)
   selected <- select_forward_mrmr_ions(
@@ -269,7 +310,6 @@ select_mrmr_ions <- function(
     cand_mcc = cand_mcc,
     sub_mat = sub_mat,
     neg_mat = neg_mat,
-    phi_mat = phi_mat,
     is_group = is_group,
     ions_max = ions_max,
     mrmr_redundancy_weight = mrmr_redundancy_weight

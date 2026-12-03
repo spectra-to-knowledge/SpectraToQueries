@@ -19,8 +19,9 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
   `spectra_to_df`, `create_matrix`, `filter_matrix`, `harmonize_mzs`,
   `refine_feature_mzs`, and `preprocess_spectra`.
 - `tests/testthat/test-scoring.R`: `parse_query_ions`, `prepare_query_data`,
-  `precompute_ion_hits`, `calc_mcc_vec`, `compute_abs_phi`, candidate selection
-  (`mrmr_redundancy_weight`), Branch-and-Bound search, and query summary.
+  `precompute_ion_hits`, `calc_mcc_vec`, `compute_abs_phi_to_cols`, candidate
+  selection (`mrmr_redundancy_weight`), Branch-and-Bound search, and query
+  summary.
 - `tests/testthat/test-pipeline.R`: End-to-end `spectra_to_queries()` execution,
   input validation, `MsBackendDataFrame` and MGF I/O, `NA` `TITLE` and
   `SKELETON` whitespace handling, and non-finite peak/precursor edge cases.

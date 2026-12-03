@@ -58,6 +58,9 @@
   refinement.
 - Replaced the double dense transpose in `refine_feature_mzs()` with sparse
   nonzero column collapsing (`collapse_feature_cols()`).
+- Replaced eager `p x p` `compute_abs_phi()` in `select_mrmr_ions()` with
+  incremental on-demand `phi` columns (`compute_abs_phi_to_cols()`) and skipped
+  `phi` computation entirely when `mrmr_redundancy_weight == 0`.
 
 ## Documentation
 
