@@ -205,7 +205,7 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#spectratoqueries-development-version" id="toc-spectratoqueries-development-version" class="nav-link active" data-scroll-target="#spectratoqueries-development-version">SpectraToQueries (development version)</a>
+  <li><a href="#spectratoqueries-0.1.0" id="toc-spectratoqueries-0.1.0" class="nav-link active" data-scroll-target="#spectratoqueries-0.1.0">SpectraToQueries 0.1.0</a>
   <ul class="collapse">
   <li><a href="#new-features" id="toc-new-features" class="nav-link" data-scroll-target="#new-features">New features</a></li>
   <li><a href="#breaking-changes" id="toc-breaking-changes" class="nav-link" data-scroll-target="#breaking-changes">Breaking changes</a></li>
@@ -232,8 +232,8 @@ ul.task-list li input[type="checkbox"] {
 
 
 
-<section id="spectratoqueries-development-version" class="level1">
-<h1>SpectraToQueries (development version)</h1>
+<section id="spectratoqueries-0.1.0" class="level1">
+<h1>SpectraToQueries 0.1.0</h1>
 <section id="new-features" class="level2">
 <h2 class="anchored" data-anchor-id="new-features">New features</h2>
 <ul>
@@ -269,12 +269,15 @@ ul.task-list li input[type="checkbox"] {
 <li>Vectorized Branch-and-Bound child expansion (<code>prune_skeleton_bnb()</code>) using logical matrices and active row indices, halving memory allocations.</li>
 <li>Eliminated redundant <code>Spectra::applyProcessing()</code> materialization and duplicate <code>Spectra::peaksData()</code> calls in <code>harmonize_mzs()</code> and <code>build_feature_matrix()</code>.</li>
 <li>Sorted disjunctive normal form clauses once by ascending length in <code>drop_superset_clauses()</code> to skip impossible superset checks.</li>
+<li>Replaced <code>duplicated(..., MARGIN = 2L)</code> in <code>select_mrmr_ions()</code> with <code>dedup_binary_cols()</code> using <code>colSums()</code> bucketing and 32-row <code>packBits()</code> refinement.</li>
+<li>Replaced the double dense transpose in <code>refine_feature_mzs()</code> with sparse nonzero column collapsing (<code>collapse_feature_cols()</code>).</li>
+<li>Replaced eager <code>p x p</code> <code>compute_abs_phi()</code> in <code>select_mrmr_ions()</code> with incremental on-demand <code>phi</code> columns (<code>compute_abs_phi_to_cols()</code>) and skipped <code>phi</code> computation entirely when <code>mrmr_redundancy_weight == 0</code>.</li>
 </ul>
 </section>
 <section id="documentation" class="level2">
 <h2 class="anchored" data-anchor-id="documentation">Documentation</h2>
 <ul>
-<li><code>?to_massql</code> documents the tolerance modifiers, the remaining boundary differences from the matching used for MCC, and <code>query_sep</code> / <code>" ||| "</code> batch query formatting.</li>
+<li><code>?to_massql</code> documents the tolerance modifiers, upstream <code>massql</code> (2026.3.14) boundary behavior (<code>MS2PROD</code> and <code>MS2NL</code> strict open bounds, <code>TOLERANCEMZ=0</code> returning no matches, <code>INTENSITYPERCENT=</code> evaluated as closed <code>&gt;=</code> without a 99% cap vs.&nbsp;<code>INTENSITYPERCENT&gt;</code> strict <code>&gt;</code> capped at 99%), and <code>query_sep</code> / <code>" ||| "</code> batch query formatting.</li>
 <li><code>?spectra_to_queries</code> states the MCC definition, discovery vs.&nbsp;evaluation normalization base, and the meaning of <code>dalton</code>, <code>ppm</code>, <code>zero_val</code>, <code>n_skel_min</code>, <code>mrmr_redundancy_weight</code>, and <code>verbose</code>.</li>
 </ul>
 </section>

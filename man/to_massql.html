@@ -337,7 +337,18 @@ Separator string used to join independent MassQL queries from unfactorable disju
 <p><code>dalton == 0</code>, <code>ppm == 0</code>: <code>TOLERANCEMZ=0</code>.</p>
 </li>
 </ul>
-<p><code>spectra_to_queries()</code> computes MCC with the same windows (for <code>MS2NL</code>, <code>dalton</code>, or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) and the same intensity rule (relative intensity <code style="white-space: pre;">&gt; min(intensity_min, 99)</code>, as MassQL applies <code>INTENSITYPERCENT</code>). Remaining differences: MassQL <code>MS2NL</code> bounds are strict where the pipeline’s are closed, <code>MS2PROD</code> windows are rounded up to 1e-6 Da, and <code>OR</code> groups use the window of their largest m/z.</p>
+<p><code>spectra_to_queries()</code> computes MCC with the same windows (for <code>MS2NL</code>, <code>dalton</code>, or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) and filters peaks with relative intensity <code style="white-space: pre;">&gt; min(intensity_min, 99)</code> when <code>intensity_min &gt; 0</code>. Remaining boundary differences from upstream <code>massql</code> (2026.3.14):</p>
+<ul>
+<li>
+<p>Both <code>MS2PROD</code> and <code>MS2NL</code> use strict open m/z bounds (<code>&gt;</code> and <code>&lt;</code>) in MassQL where the pipeline uses closed bounds (<code>&lt;=</code>); consequently, <code>TOLERANCEMZ=0</code> (<code>dalton == 0</code>, <code>ppm == 0</code>) matches no peaks in MassQL.</p>
+</li>
+<li>
+<p>When <code>dalton &gt; 0</code>, <code>MS2PROD</code> <code>TOLERANCEMZ</code> is rounded up to 1e-6 Da and <code>OR</code> groups use the window of their largest m/z.</p>
+</li>
+<li>
+<p>Upstream <code>massql</code> evaluates the emitted <code style="white-space: pre;">INTENSITYPERCENT=</code> qualifier as closed <code style="white-space: pre;">&gt;= intensity_min</code> without a 99% cap (applying strict <code>&gt;</code> capped at 99% only to <code style="white-space: pre;">INTENSITYPERCENT&gt;</code>), and requires strictly positive peak intensities when <code>INTENSITYPERCENT</code> is omitted.</p>
+</li>
+</ul>
 <p>Expressions are expanded to disjunctive normal form and absorbed (<code>A | (A &amp; B) = A</code>). When all clauses share a common conjunction and differ by one ion of the same type, one <code style="white-space: pre;">MS2PROD=(a OR b)</code> or <code style="white-space: pre;">MS2NL=(a OR b)</code> condition is emitted. Otherwise one standalone MassQL query per clause is generated and joined using <code>query_sep</code> (default <code>” ||| “</code>, the GNPS/MassQL batch query separator), or returned as a character vector of individual queries inside a <code>list</code> when <code>query_sep = NULL</code>.</p>
 </section>
 <section id="value" class="level3">
