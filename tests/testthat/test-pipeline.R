@@ -610,7 +610,7 @@ testthat::test_that("spectra_to_queries is invariant to spectrum order", {
   testthat::expect_identical(run(sub_df[sample(nrow(sub_df)), ]), run(sub_df))
 })
 
-testthat::test_that("load_input_spectra emits verbose messages across input modes", {
+testthat::test_that("load_input_spectra logs verbose messages across modes", {
   msgs_null <- testthat::capture_messages(
     testthat::expect_s4_class(
       load_input_spectra(NULL, verbose = TRUE),
