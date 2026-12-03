@@ -435,3 +435,74 @@ testthat::test_that("intensity filter matches MassQL INTENSITYPERCENT", {
     list(c(150.0, 300.0))
   )
 })
+
+testthat::test_that("dedup_binary_cols matches duplicated(..., MARGIN = 2L)", {
+  expect_dedup_eq <- function(m) {
+    testthat::expect_identical(
+      dedup_binary_cols(m),
+      as.logical(!duplicated(m, MARGIN = 2L))
+    )
+  }
+
+  expect_dedup_eq(matrix(logical(0), nrow = 3L, ncol = 0L))
+  expect_dedup_eq(matrix(c(TRUE, FALSE, TRUE), nrow = 3L, ncol = 1L))
+  testthat::expect_identical(
+    dedup_binary_cols(matrix(logical(0), nrow = 0L, ncol = 3L)),
+    c(TRUE, FALSE, FALSE)
+  )
+  expect_dedup_eq(matrix(c(TRUE, FALSE, TRUE, FALSE), nrow = 1L, ncol = 4L))
+
+  # Distinct colSums fast path (!any(dup_cs))
+  m_distinct_cs <- cbind(
+    c(FALSE, FALSE, FALSE),
+    c(TRUE, FALSE, FALSE),
+    c(TRUE, TRUE, FALSE),
+    c(TRUE, TRUE, TRUE)
+  )
+  expect_dedup_eq(m_distinct_cs)
+
+  # Duplicate all-FALSE and all-TRUE mixed with non-trivial duplicates
+  m_mixed <- cbind(
+    c(FALSE, FALSE, FALSE, FALSE),
+    c(TRUE, TRUE, TRUE, TRUE),
+    c(FALSE, FALSE, FALSE, FALSE),
+    c(TRUE, FALSE, TRUE, FALSE),
+    c(TRUE, TRUE, TRUE, TRUE),
+    c(TRUE, FALSE, TRUE, FALSE)
+  )
+  expect_dedup_eq(m_mixed)
+
+  # Early exit during word refinement (!any(in_dup)): same colSums, distinct in first 32 rows
+  m_early <- matrix(FALSE, nrow = 40L, ncol = 2L)
+  m_early[1L, 1L] <- TRUE
+  m_early[2L, 2L] <- TRUE
+  expect_dedup_eq(m_early)
+
+  # Bit-32-only (0x80000000 -> NA_integer_ from packBits) duplicates + distinct bit-31
+  m_bit32 <- matrix(FALSE, nrow = 32L, ncol = 3L)
+  m_bit32[32L, 1L] <- TRUE
+  m_bit32[32L, 2L] <- TRUE
+  m_bit32[31L, 3L] <- TRUE
+  expect_dedup_eq(m_bit32)
+
+  # Randomized edge-case matrices across non-multiples and multiples of 8/32
+  set.seed(2026L)
+  for (nr in c(1L, 7L, 8L, 9L, 31L, 32L, 33L, 65L)) {
+    for (nc in c(0L, 1L, 2L, 15L, 40L)) {
+      if (nc <= 2L) {
+        m <- matrix(stats::runif(nr * nc) < 0.5, nrow = nr, ncol = nc)
+      } else {
+        base_n <- max(1L, nc %/% 3L)
+        base_m <- matrix(
+          stats::runif(nr * base_n) < 0.3,
+          nrow = nr,
+          ncol = base_n
+        )
+        m <- base_m[, sample.int(base_n, nc, replace = TRUE), drop = FALSE]
+        m[, 1L] <- FALSE
+        m[, nc] <- TRUE
+      }
+      expect_dedup_eq(m)
+    }
+  }
+})

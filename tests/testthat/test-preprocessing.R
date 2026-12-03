@@ -346,3 +346,48 @@ testthat::test_that("preprocess_spectra keeps NA TITLE and trims labels", {
     c("A.B", "C", NA_character_)
   )
 })
+
+testthat::test_that("collapse_feature_cols matches rowsum transpose across branches", {
+  # All-zero matrix with duplicate group labels (length(nz) == 0L)
+  m_zero <- matrix(
+    0.0,
+    nrow = 2L,
+    ncol = 3L,
+    dimnames = list(c("S1", "S2"), c("100.01", "100.02", "200.01"))
+  )
+  g_dup <- c(100, 100, 200)
+  testthat::expect_identical(
+    collapse_feature_cols(m_zero, g_dup),
+    t(rowsum(t(m_zero), g_dup, reorder = FALSE))
+  )
+
+  # Disjoint nonzeros across duplicate-group columns (anyDuplicated(lin_idx) == 0L)
+  m_disjoint <- matrix(
+    c(10, 0, 0, 20, 30, 0),
+    nrow = 2L,
+    ncol = 3L,
+    dimnames = list(c("S1", "S2"), c("100.01", "100.02", "200.01"))
+  )
+  testthat::expect_identical(
+    collapse_feature_cols(m_disjoint, g_dup),
+    t(rowsum(t(m_disjoint), g_dup, reorder = FALSE))
+  )
+
+  # Colliding nonzeros in the same row with both named and NULL rownames
+  m_collide <- matrix(
+    c(10, 5, 15, 25, 30, 0),
+    nrow = 2L,
+    ncol = 3L,
+    dimnames = list(c("S1", "S2"), c("100.01", "100.02", "200.01"))
+  )
+  testthat::expect_identical(
+    collapse_feature_cols(m_collide, g_dup),
+    t(rowsum(t(m_collide), g_dup, reorder = FALSE))
+  )
+
+  m_noname <- unname(m_collide)
+  testthat::expect_identical(
+    collapse_feature_cols(m_noname, g_dup),
+    t(rowsum(t(m_noname), g_dup, reorder = FALSE))
+  )
+})

@@ -1,3 +1,32 @@
+#' @title Sum feature matrix columns sharing the same rounded m/z group
+#' @keywords internal
+#' @noRd
+collapse_feature_cols <- function(feature_mat, groups) {
+  uniq_g <- unique(groups)
+  grp_id <- match(groups, uniq_g)
+  nr <- nrow(feature_mat)
+  out <- matrix(
+    0.0,
+    nrow = nr,
+    ncol = length(uniq_g),
+    dimnames = list(rownames(feature_mat), as.character(uniq_g))
+  )
+  nz <- which(feature_mat != 0)
+  if (length(nz) > 0L) {
+    r <- ((nz - 1L) %% nr) + 1L
+    c_old <- ((nz - 1L) %/% nr) + 1L
+    lin_idx <- r + (grp_id[c_old] - 1L) * nr
+    vals <- feature_mat[nz]
+    if (anyDuplicated(lin_idx) > 0L) {
+      agg <- rowsum(vals, lin_idx, reorder = FALSE)
+      out[as.integer(rownames(agg))] <- agg[, 1L]
+    } else {
+      out[lin_idx] <- vals
+    }
+  }
+  out
+}
+
 #' @title Refine feature matrix m/z values
 #'
 #' @description Replaces each column m/z `c` of a spectra x m/z feature matrix
@@ -78,5 +107,5 @@ refine_feature_mzs <- function(
     return(feature_mat)
   }
 
-  t(rowsum(t(feature_mat), new_colnames_rounded, reorder = FALSE))
+  collapse_feature_cols(feature_mat, new_colnames_rounded)
 }

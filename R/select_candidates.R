@@ -162,6 +162,68 @@ select_forward_mrmr_ions <- function(
   sel_buf[seq_len(n_sel)]
 }
 
+#' @title Identify first-occurrence unique columns in a binary matrix
+#' @keywords internal
+#' @noRd
+dedup_binary_cols <- function(mat) {
+  nc <- ncol(mat)
+  if (nc <= 1L) {
+    return(rep(TRUE, nc))
+  }
+  nr <- nrow(mat)
+  if (nr == 0L) {
+    return(c(TRUE, rep(FALSE, nc - 1L)))
+  }
+
+  cs <- colSums(mat)
+  keep <- rep(TRUE, nc)
+  dup_cs <- duplicated(cs) | duplicated(cs, fromLast = TRUE)
+  if (!any(dup_cs)) {
+    return(keep)
+  }
+
+  active <- which(dup_cs)
+  c_cs <- cs[active]
+  trivial <- c_cs == 0L | c_cs == nr
+  if (any(trivial)) {
+    for (v in c(0L, nr)) {
+      t_idx <- active[c_cs == v]
+      if (length(t_idx) > 1L) {
+        keep[t_idx[-1L]] <- FALSE
+      }
+    }
+    active <- active[!trivial]
+  }
+  if (length(active) <= 1L) {
+    return(keep)
+  }
+
+  gid <- match(cs[active], cs[active])
+  n_words <- (nr + 31L) %/% 32L
+  for (w in seq_len(n_words)) {
+    r1 <- (w - 1L) * 32L + 1L
+    r2 <- min(w * 32L, nr)
+    m <- length(active)
+    chunk <- mat[r1:r2, active, drop = FALSE]
+    len_r <- r2 - r1 + 1L
+    if (len_r < 32L) {
+      chunk <- rbind(chunk, matrix(FALSE, nrow = 32L - len_r, ncol = m))
+    }
+    word <- packBits(chunk, type = "integer")
+    w_id <- match(word, word)
+    comb <- as.double(gid) * (m + 1.0) + as.double(w_id)
+    in_dup <- duplicated(comb) | duplicated(comb, fromLast = TRUE)
+    if (!any(in_dup)) {
+      return(keep)
+    }
+    active <- active[in_dup]
+    gid <- match(comb[in_dup], comb[in_dup])
+  }
+
+  keep[active[duplicated(gid)]] <- FALSE
+  keep
+}
+
 #' @title Select candidate ions via forward conjunction gain and mRMR
 #' @keywords internal
 #' @noRd
@@ -187,7 +249,7 @@ select_mrmr_ions <- function(
 
   # Deduplicate ions with identical binary presence/absence vectors
   sub_mat <- nz_mat[, cand_ions, drop = FALSE]
-  keep_unique <- !duplicated(sub_mat, MARGIN = 2L)
+  keep_unique <- dedup_binary_cols(sub_mat)
   cand_ions <- cand_ions[keep_unique]
   cand_mcc <- cand_mcc[keep_unique]
   cand_recall <- cand_recall[keep_unique]
