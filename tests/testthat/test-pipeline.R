@@ -609,3 +609,43 @@ testthat::test_that("spectra_to_queries is invariant to spectrum order", {
   set.seed(7L)
   testthat::expect_identical(run(sub_df[sample(nrow(sub_df)), ]), run(sub_df))
 })
+
+testthat::test_that("load_input_spectra emits verbose messages across input modes", {
+  msgs_null <- testthat::capture_messages(
+    testthat::expect_s4_class(
+      load_input_spectra(NULL, verbose = TRUE),
+      "Spectra"
+    )
+  )
+  testthat::expect_true(any(grepl("No spectra given", msgs_null)))
+
+  msgs_grp <- testthat::capture_messages(
+    testthat::expect_s4_class(
+      load_input_spectra("grouped", verbose = TRUE),
+      "Spectra"
+    )
+  )
+  testthat::expect_true(any(grepl("Loading grouped example spectra", msgs_grp)))
+
+  tmp_mgf <- tempfile(fileext = ".mgf")
+  on.exit(unlink(tmp_mgf), add = TRUE)
+  writeLines(
+    c(
+      "BEGIN IONS",
+      "TITLE=One",
+      "PEPMASS=300.0",
+      "MSLEVEL=2",
+      "SKELETON=SkelA",
+      "100.0 100.0",
+      "END IONS"
+    ),
+    tmp_mgf
+  )
+  msgs_file <- testthat::capture_messages(
+    testthat::expect_s4_class(
+      load_input_spectra(tmp_mgf, verbose = TRUE),
+      "Spectra"
+    )
+  )
+  testthat::expect_true(any(grepl("Loading spectra from file", msgs_file)))
+})

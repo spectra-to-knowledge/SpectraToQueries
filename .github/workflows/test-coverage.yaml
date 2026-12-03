@@ -69,11 +69,11 @@ jobs:
               c("Corynanthean", "Iboga", "Aspidosperma"),
           ]
           t0 <- proc.time()[["elapsed"]]
-          res <- suppressMessages(spectra_to_queries(
+          res <- spectra_to_queries(
             spectra = sub,
             export = NULL,
             ions_max = 4L
-          ))
+          )
           elapsed <- proc.time()[["elapsed"]] - t0
           cat(sprintf("Benchmark smoke check elapsed: %.2fs\n", elapsed))
           stopifnot(

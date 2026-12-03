@@ -59,6 +59,14 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
   )
   # 3-level absorption chain skips already-absorbed intermediate clause
   testthat::expect_identical(
+    drop_superset_clauses(list(
+      "100_frag",
+      c("100_frag", "200_frag"),
+      c("100_frag", "200_frag", "300_frag")
+    )),
+    list("100_frag")
+  )
+  testthat::expect_identical(
     to_massql(
       "100_frag | (100_frag & 200_frag) | (100_frag & 200_frag & 300_frag)",
       dalton = 0.01,
