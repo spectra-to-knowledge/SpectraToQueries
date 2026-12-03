@@ -399,7 +399,7 @@ Feature filter: fragment and neutral-loss features whose relative intensity (0 t
 <code id="mrmr_redundancy_weight">mrmr_redundancy_weight</code>
 </td>
 <td>
-Non-negative weight applied to the mean absolute negative-class <code>phi</code> correlation penalty during forward mRMR candidate selection (<code>score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi</code>). Set to <code>0</code> to disable redundancy penalization. Default is <code>0.3</code> (empirical heuristic from Szwarc et al.&nbsp;2025).
+Non-negative weight applied to the mean absolute negative-class <code>phi</code> correlation penalty during forward mRMR candidate selection (<code>score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi</code>). Set to <code>0</code> to disable redundancy penalization. Default is <code>0.3</code> (empirical heuristic from Szwarc et al.&nbsp;2025); on MIADB, weights in <code style="white-space: pre;">[0.1, 0.3]</code> give nearly identical, parsimonious queries, whereas <code>0</code> trades ~0.01 higher mean MCC for slightly more ions and weights <code style="white-space: pre;">&gt;= 0.5</code> lower grouped mean MCC.
 </td>
 </tr>
 <tr>

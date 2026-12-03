@@ -243,7 +243,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
    
   <ul>
   <li><a href="#overview" id="toc-overview" class="nav-link active" data-scroll-target="#overview">Overview</a></li>
-  <li><a href="#generating-queries" id="toc-generating-queries" class="nav-link" data-scroll-target="#generating-queries">Generating queries</a></li>
+  <li><a href="#generating-queries" id="toc-generating-queries" class="nav-link" data-scroll-target="#generating-queries">Generating queries</a>
+  <ul class="collapse">
+  <li><a href="#tuning-candidate-redundancy-mrmr_redundancy_weight" id="toc-tuning-candidate-redundancy-mrmr_redundancy_weight" class="nav-link" data-scroll-target="#tuning-candidate-redundancy-mrmr_redundancy_weight">Tuning candidate redundancy (<code>mrmr_redundancy_weight</code>)</a></li>
+  </ul></li>
   <li><a href="#converting-expressions-to-massql" id="toc-converting-expressions-to-massql" class="nav-link" data-scroll-target="#converting-expressions-to-massql">Converting expressions to MassQL</a></li>
   </ul>
 </nav>
@@ -286,19 +289,17 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <h2 class="anchored" data-anchor-id="generating-queries">Generating queries</h2>
 <p>Run <code>spectra_to_queries()</code> on a small subset of the bundled Monoterpene Indole Alkaloids Database (<code>mia_spectra_df</code>):</p>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(SpectraToQueries)</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>utils<span class="sc">::</span><span class="fu">data</span>(mia_spectra_df, <span class="at">package =</span> <span class="st">"SpectraToQueries"</span>)</span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>utils<span class="sc">::</span><span class="fu">data</span>(mia_spectra_df, <span class="at">package =</span> <span class="st">"SpectraToQueries"</span>)</span>
-<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>keep <span class="ot">&lt;-</span> mia_spectra_df<span class="sc">$</span>SKELETON <span class="sc">%in%</span></span>
-<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">"Corynanthean"</span>, <span class="st">"Iboga"</span>, <span class="st">"Aspidosperma"</span>)</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>queries <span class="ot">&lt;-</span> <span class="fu">spectra_to_queries</span>(</span>
-<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">spectra =</span> mia_spectra_df[keep, ],</span>
-<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">export =</span> <span class="cn">NULL</span>,</span>
-<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">ions_max =</span> <span class="dv">4</span>L</span>
-<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(queries, <span class="at">digits =</span> <span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a>keep <span class="ot">&lt;-</span> mia_spectra_df<span class="sc">$</span>SKELETON <span class="sc">%in%</span></span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">"Corynanthean"</span>, <span class="st">"Iboga"</span>, <span class="st">"Aspidosperma"</span>)</span>
+<span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a>queries <span class="ot">&lt;-</span> <span class="fu">spectra_to_queries</span>(</span>
+<span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">spectra =</span> mia_spectra_df[keep, ],</span>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">export =</span> <span class="cn">NULL</span>,</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">ions_max =</span> <span class="dv">4</span>L</span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(queries, <span class="at">digits =</span> <span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <table class="caption-top table table-sm table-striped small">
 <colgroup>
@@ -338,23 +339,87 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 </div>
 </div>
-<p>On the full bundled dataset (<code>spectra_to_queries()</code>), pass <code>spectra = NULL</code> (raw skeletons) or <code>spectra = "grouped"</code> (grouped skeleton classes), or supply a path to an <code>.mgf</code> file containing a <code>SKELETON</code> metadata field.</p>
+<p>On the full bundled dataset (<code>spectra_to_queries()</code>), pass <code>spectra = NULL</code> (raw skeletons) or <code>spectra = "grouped"</code> (grouped skeleton classes), or supply a path to an <code>.mgf</code> file containing a <code>SKELETON</code> metadata field. For small libraries (&lt; 1,000 spectra), registering <code>BiocParallel::register(BiocParallel::SerialParam())</code> before calling <code>spectra_to_queries()</code> avoids parallel fork overhead.</p>
+<section id="tuning-candidate-redundancy-mrmr_redundancy_weight" class="level3">
+<h3 class="anchored" data-anchor-id="tuning-candidate-redundancy-mrmr_redundancy_weight">Tuning candidate redundancy (<code>mrmr_redundancy_weight</code>)</h3>
+<p><code>mrmr_redundancy_weight</code> (default <code>0.3</code>) penalizes candidate ions whose false-positive profiles correlate on negative spectra. On the bundled MIADB datasets, weights in <code>[0.1, 0.3]</code> yield nearly identical, parsimonious queries, while <code>0</code> disables the penalty (trading ~0.01 higher mean MCC for slightly more ions per query):</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>queries_no_mrmr <span class="ot">&lt;-</span> <span class="fu">spectra_to_queries</span>(</span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">spectra =</span> mia_spectra_df[keep, ],</span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">export =</span> <span class="cn">NULL</span>,</span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">ions_max =</span> <span class="dv">4</span>L,</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">mrmr_redundancy_weight =</span> <span class="dv">0</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>knitr<span class="sc">::</span><span class="fu">kable</span>(queries_no_mrmr, <span class="at">digits =</span> <span class="dv">4</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<table class="caption-top table table-sm table-striped small">
+<colgroup>
+<col style="width: 8%">
+<col style="width: 4%">
+<col style="width: 18%">
+<col style="width: 68%">
+</colgroup>
+<thead>
+<tr class="header">
+<th style="text-align: left;">skeleton</th>
+<th style="text-align: right;">mcc</th>
+<th style="text-align: left;">combined_ions</th>
+<th style="text-align: left;">massql</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td style="text-align: left;">Aspidosperma</td>
+<td style="text-align: right;">0.7071</td>
+<td style="text-align: left;">129.0678_frag &amp; 134.0951_frag</td>
+<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=129.0678:TOLERANCEMZ=0.013873 AND MS2PROD=134.0951:TOLERANCEMZ=0.014023</td>
+</tr>
+<tr class="even">
+<td style="text-align: left;">Iboga</td>
+<td style="text-align: right;">0.6896</td>
+<td style="text-align: left;">121.091_frag &amp; 224.1054_frag</td>
+<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=121.091:TOLERANCEMZ=0.013633 AND MS2PROD=224.1054:TOLERANCEMZ=0.016724</td>
+</tr>
+<tr class="odd">
+<td style="text-align: left;">Corynanthean</td>
+<td style="text-align: right;">0.5021</td>
+<td style="text-align: left;">116.0562_frag &amp; 143.0735_nl</td>
+<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=116.0562:TOLERANCEMZ=0.013482 AND MS2NL=143.0735:TOLERANCEMZ=0.01</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</section>
 </section>
 <section id="converting-expressions-to-massql" class="level2">
 <h2 class="anchored" data-anchor-id="converting-expressions-to-massql">Converting expressions to MassQL</h2>
-<p><code>to_massql()</code> converts any ion expression (or list of ion vectors) into MassQL. Tolerance modifiers and the differences from the matching used to compute MCC are documented in <code>?to_massql</code>.</p>
+<p><code>to_massql()</code> converts any ion expression (or list of ion vectors) into MassQL. Tolerance modifiers and the differences from the matching used to compute MCC are documented in <code>?to_massql</code>. By default, unfactorable disjunctions are joined with <code>query_sep = " ||| "</code> (the GNPS/MassQL batch separator); pass <code>query_sep = NULL</code> to obtain a <code>list</code> of standalone MassQL query vectors:</p>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">to_massql</span>(</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(</span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">"144.0807_frag &amp; 171.0935_nl"</span>,</span>
-<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="st">"168.0808_frag &amp; (180.0809_frag | 241.095_nl)"</span></span>
-<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>  ),</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">dalton =</span> <span class="fl">0.01</span>,</span>
-<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">ppm =</span> <span class="fl">30.0</span>,</span>
-<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">intensity_min =</span> <span class="fl">5.0</span></span>
-<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"                                                                                                                                                       </span></span>
-<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [2] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2PROD=180.0809:TOLERANCEMZ=0.015403:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2NL=241.095:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">to_massql</span>(</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(</span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>    <span class="st">"144.0807_frag &amp; 171.0935_nl"</span>,</span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="st">"168.0808_frag &amp; (180.0809_frag | 241.095_nl)"</span>,</span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>    <span class="st">"144.0807_frag &amp; 171.0935_nl | 168.0808_frag"</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>  ),</span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">dalton =</span> <span class="fl">0.01</span>,</span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">ppm =</span> <span class="fl">30.0</span>,</span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">intensity_min =</span> <span class="fl">5.0</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"                                                                                                                                                       </span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [2] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2PROD=180.0809:TOLERANCEMZ=0.015403:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2NL=241.095:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"</span></span>
+<span id="cb3-13"><a href="#cb3-13" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [3] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.01:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5"</span></span>
+<span id="cb3-14"><a href="#cb3-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-15"><a href="#cb3-15" aria-hidden="true" tabindex="-1"></a><span class="fu">to_massql</span>(</span>
+<span id="cb3-16"><a href="#cb3-16" aria-hidden="true" tabindex="-1"></a>  <span class="st">"144.0807_frag &amp; 171.0935_nl | 168.0808_frag"</span>,</span>
+<span id="cb3-17"><a href="#cb3-17" aria-hidden="true" tabindex="-1"></a>  <span class="at">dalton =</span> <span class="fl">0.01</span>,</span>
+<span id="cb3-18"><a href="#cb3-18" aria-hidden="true" tabindex="-1"></a>  <span class="at">ppm =</span> <span class="fl">30.0</span>,</span>
+<span id="cb3-19"><a href="#cb3-19" aria-hidden="true" tabindex="-1"></a>  <span class="at">query_sep =</span> <span class="cn">NULL</span></span>
+<span id="cb3-20"><a href="#cb3-20" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb3-21"><a href="#cb3-21" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
+<span id="cb3-22"><a href="#cb3-22" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323 AND MS2NL=171.0935:TOLERANCEMZ=0.01"</span></span>
+<span id="cb3-23"><a href="#cb3-23" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [2] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 
 

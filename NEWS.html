@@ -266,6 +266,9 @@ ul.task-list li input[type="checkbox"] {
 <ul>
 <li>Vectorized incremental mRMR scoring and <code>rowsum()</code> group counting in candidate selection.</li>
 <li>Indexed fragment and neutral-loss peak matching with <code>findInterval()</code> in <code>precompute_ion_hits()</code>.</li>
+<li>Vectorized Branch-and-Bound child expansion (<code>prune_skeleton_bnb()</code>) using logical matrices and active row indices, halving memory allocations.</li>
+<li>Eliminated redundant <code>Spectra::applyProcessing()</code> materialization and duplicate <code>Spectra::peaksData()</code> calls in <code>harmonize_mzs()</code> and <code>build_feature_matrix()</code>.</li>
+<li>Sorted disjunctive normal form clauses once by ascending length in <code>drop_superset_clauses()</code> to skip impossible superset checks.</li>
 </ul>
 </section>
 <section id="documentation" class="level2">

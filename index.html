@@ -319,7 +319,7 @@ div.csl-indent {
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">spectra =</span> <span class="st">"path/to/library.mgf"</span>,</span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">export =</span> <span class="st">"results/queries.tsv"</span></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>Pass <code>export = NULL</code> to return the <code>data.frame</code> without writing a file to disk.</p>
+<p>Pass <code>export = NULL</code> to return the <code>data.frame</code> without writing a file to disk. For small libraries (&lt; 1,000 spectra), calling <code>BiocParallel::register(BiocParallel::SerialParam())</code> beforehand avoids parallel fork overhead.</p>
 <section id="parameters" class="level3">
 <h3 class="anchored" data-anchor-id="parameters">Parameters</h3>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a>SpectraToQueries<span class="sc">::</span><span class="fu">spectra_to_queries</span>(</span>
