@@ -57,6 +57,44 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
       "MS2PROD=400:TOLERANCEMZ=0.01"
     )
   )
+  # 3-level absorption chain skips already-absorbed intermediate clause
+  testthat::expect_identical(
+    to_massql(
+      "100_frag | (100_frag & 200_frag) | (100_frag & 200_frag & 300_frag)",
+      dalton = 0.01,
+      ppm = 0
+    ),
+    "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.01"
+  )
+  # Multiple max-length clauses break early while preserving original order
+  testthat::expect_identical(
+    to_massql(
+      "(100_frag & 200_frag) | (100_frag & 300_frag) | 400_frag",
+      dalton = 0.01,
+      ppm = 0
+    ),
+    paste(
+      "QUERY scaninfo(MS2DATA) WHERE",
+      c(
+        "MS2PROD=100:TOLERANCEMZ=0.01 AND MS2PROD=200:TOLERANCEMZ=0.01",
+        "MS2PROD=100:TOLERANCEMZ=0.01 AND MS2PROD=300:TOLERANCEMZ=0.01",
+        "MS2PROD=400:TOLERANCEMZ=0.01"
+      ),
+      collapse = " ||| "
+    )
+  )
+  # Equal-length clauses return early without absorption
+  testthat::expect_identical(
+    to_massql("(100_frag & 200_frag) | (300_frag & 400_frag)", 0.01, 0),
+    paste(
+      "QUERY scaninfo(MS2DATA) WHERE",
+      c(
+        "MS2PROD=100:TOLERANCEMZ=0.01 AND MS2PROD=200:TOLERANCEMZ=0.01",
+        "MS2PROD=300:TOLERANCEMZ=0.01 AND MS2PROD=400:TOLERANCEMZ=0.01"
+      ),
+      collapse = " ||| "
+    )
+  )
 
   testthat::expect_identical(to_massql(character(0)), character(0))
   testthat::expect_identical(

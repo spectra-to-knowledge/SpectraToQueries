@@ -14,18 +14,27 @@
 #' @param dalton Tolerance in Dalton
 #' @param ppm Tolerance in parts per million
 #' @param decimals Number of decimal places for rounding
+#' @param pks Optional pre-extracted list of peak matrices from
+#'   [Spectra::peaksData()].
 #'
 #' @return Matrix with corrected m/z column names
 #'
 #' @keywords internal
 #' @noRd
-refine_feature_mzs <- function(feature_mat, spectra, dalton, ppm, decimals) {
+refine_feature_mzs <- function(
+  feature_mat,
+  spectra,
+  dalton,
+  ppm,
+  decimals,
+  pks = NULL
+) {
   if (ncol(feature_mat) == 0L) {
     return(feature_mat)
   }
 
   if (length(spectra) > 0L) {
-    combined_peaks <- compute_consensus_peaks(spectra, dalton, ppm)
+    combined_peaks <- compute_consensus_peaks(spectra, dalton, ppm, pks = pks)
     keep_fin <- is.finite(combined_peaks[, "mz"]) &
       is.finite(combined_peaks[, "intensity"])
     all_mzs <- combined_peaks[keep_fin, "mz"]

@@ -6,13 +6,16 @@
 #' @param spectra Spectra object
 #' @param dalton Tolerance in Dalton
 #' @param ppm Tolerance in parts per million
+#' @param pks Optional pre-extracted list of peak matrices from
+#'   [Spectra::peaksData()].
 #'
 #' @return Peak matrix with `mz` and `intensity` columns
 #'
 #' @keywords internal
 #' @noRd
-compute_consensus_peaks <- function(spectra, dalton, ppm) {
-  pks <- lapply(Spectra::peaksData(spectra), function(x) {
+compute_consensus_peaks <- function(spectra, dalton, ppm, pks = NULL) {
+  raw_pks <- pks %||% Spectra::peaksData(spectra)
+  pks <- lapply(raw_pks, function(x) {
     if (nrow(x) == 0L) {
       return(x)
     }
@@ -87,7 +90,5 @@ harmonize_mzs <- function(spectra, dalton, ppm) {
     x
   }
 
-  spectra |>
-    Spectra::addProcessing(align_mzs) |>
-    Spectra::applyProcessing()
+  Spectra::addProcessing(spectra, align_mzs)
 }

@@ -253,6 +253,18 @@ testthat::test_that("extracted pipeline helpers handle boundaries and ties", {
   testthat::expect_equal(bnb_res$tp, c(2, 2))
   testthat::expect_equal(bnb_res$fp, c(1, 1))
 
+  bnb_zero_tp <- prune_combinations_bnb(
+    ions_list = list(G1 = c("100_frag", "200_frag")),
+    skeleton = c("G1", "G2", "G3"),
+    hits_lookup = list(
+      "100_frag" = c(TRUE, TRUE, FALSE),
+      "200_frag" = c(FALSE, FALSE, TRUE)
+    ),
+    max_ions = 2L,
+    decimals = 4L
+  )
+  testthat::expect_identical(bnb_zero_tp$ions, list("100_frag", "200_frag"))
+
   empty_sum <- summarize_best_queries(
     candidates = bnb_empty,
     skeleton_counts = table(c("G1", "G2")),

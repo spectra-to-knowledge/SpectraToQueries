@@ -18,19 +18,33 @@ prune_skeleton_bnb <- function(
   is_pos <- !is.na(skeleton) & (skeleton == s)
   is_neg <- !is.na(skeleton) & (skeleton != s)
   n_pos <- sum(is_pos)
+  n_neg <- sum(is_neg)
 
-  pos_hits <- lapply(cands, function(u) hits_lookup[[u]][is_pos])
-  neg_hits <- lapply(cands, function(u) hits_lookup[[u]][is_neg])
+  pos_mat <- matrix(
+    unlist(
+      lapply(cands, function(u) hits_lookup[[u]][is_pos]),
+      use.names = FALSE
+    ),
+    nrow = n_pos,
+    ncol = m
+  )
+  neg_mat <- matrix(
+    unlist(
+      lapply(cands, function(u) hits_lookup[[u]][is_neg]),
+      use.names = FALSE
+    ),
+    nrow = n_neg,
+    ncol = m
+  )
 
-  kept_combs <- as.list(cands)
-  kept_tp <- as.numeric(vapply(pos_hits, sum, integer(1L)))
-  kept_fp <- as.numeric(vapply(neg_hits, sum, integer(1L)))
+  kept_tp <- as.numeric(colSums(pos_mat))
+  kept_fp <- as.numeric(colSums(neg_mat))
   active <- lapply(seq_len(m), function(j) {
     list(
       idx = j,
       last = j,
-      ph = pos_hits[[j]],
-      nh = neg_hits[[j]],
+      ph = which(pos_mat[, j]),
+      nh = which(neg_mat[, j]),
       tp = kept_tp[j],
       fp = kept_fp[j]
     )
@@ -67,43 +81,61 @@ prune_skeleton_bnb <- function(
       break
     }
 
+    has_next_level <- k < (max_k - 1L)
     max_children <- sum(m - vapply(expandable, `[[`, integer(1L), "last"))
-    next_active <- vector("list", max_children)
+    next_active <- if (has_next_level) vector("list", max_children) else NULL
     lvl_ions <- vector("list", max_children)
     lvl_tp <- numeric(max_children)
     lvl_fp <- numeric(max_children)
     n_next <- 0L
+    n_act <- 0L
 
     for (node in expandable) {
-      for (j in (node$last + 1L):m) {
-        nh_new <- node$nh & neg_hits[[j]]
-        fp_new <- sum(nh_new)
-        # Prune if adding ion j fails to eliminate any false positives
-        if (fp_new < node$fp) {
-          ph_new <- node$ph & pos_hits[[j]]
-          tp_new <- sum(ph_new)
-          if (tp_new > 0) {
-            mcc_new <- round(
-              calc_mcc_vec(tp_new, fp_new, n_pos, total_spectra),
-              decimals
-            )
-            if (mcc_new > best_mcc) {
-              best_mcc <- mcc_new
-            }
-            idx_new <- c(node$idx, j)
-            n_next <- n_next + 1L
-            lvl_ions[[n_next]] <- cands[idx_new]
-            lvl_tp[n_next] <- tp_new
-            lvl_fp[n_next] <- fp_new
-            next_active[[n_next]] <- list(
-              idx = idx_new,
-              last = j,
-              ph = ph_new,
-              nh = nh_new,
-              tp = tp_new,
-              fp = fp_new
-            )
-          }
+      cand_js <- (node$last + 1L):m
+      nh <- node$nh
+      fp_vec <- colSums(neg_mat[nh, cand_js, drop = FALSE])
+      # Prune if adding ion j fails to eliminate any false positives
+      keep_fp <- fp_vec < node$fp
+      if (!any(keep_fp)) {
+        next
+      }
+      cand_js <- cand_js[keep_fp]
+      fp_vec <- fp_vec[keep_fp]
+
+      ph <- node$ph
+      tp_vec <- colSums(pos_mat[ph, cand_js, drop = FALSE])
+      keep_tp <- tp_vec > 0
+      if (!any(keep_tp)) {
+        next
+      }
+      cand_js <- cand_js[keep_tp]
+      fp_vec <- fp_vec[keep_tp]
+      tp_vec <- tp_vec[keep_tp]
+
+      mcc_vec <- round(
+        calc_mcc_vec(tp_vec, fp_vec, n_pos, total_spectra),
+        decimals
+      )
+      best_mcc <- max(best_mcc, max(mcc_vec))
+
+      base_idx <- node$idx
+      for (r in seq_along(cand_js)) {
+        j <- cand_js[r]
+        idx_new <- c(base_idx, j)
+        n_next <- n_next + 1L
+        lvl_ions[[n_next]] <- cands[idx_new]
+        lvl_tp[n_next] <- tp_vec[r]
+        lvl_fp[n_next] <- fp_vec[r]
+        if (has_next_level && j < m && fp_vec[r] > 0) {
+          n_act <- n_act + 1L
+          next_active[[n_act]] <- list(
+            idx = idx_new,
+            last = j,
+            ph = ph[pos_mat[ph, j]],
+            nh = nh[neg_mat[nh, j]],
+            tp = tp_vec[r],
+            fp = fp_vec[r]
+          )
         }
       }
     }
@@ -115,7 +147,10 @@ prune_skeleton_bnb <- function(
     level_ions[[n_levels]] <- lvl_ions[keep_idx]
     level_tp[[n_levels]] <- lvl_tp[keep_idx]
     level_fp[[n_levels]] <- lvl_fp[keep_idx]
-    active <- next_active[keep_idx]
+    if (n_act == 0L) {
+      break
+    }
+    active <- next_active[seq_len(n_act)]
   }
 
   kept_combs <- do.call(c, level_ions[seq_len(n_levels)])

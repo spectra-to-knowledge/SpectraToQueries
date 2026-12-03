@@ -31,20 +31,38 @@ drop_superset_clauses <- function(clauses) {
 
   # Boolean absorption: A | (A & B) = A (drop any strict superset of a clause)
   lens <- lengths(clauses)
-  keep_min <- rep(TRUE, n_clauses)
-  for (i in seq_len(n_clauses)) {
-    ci <- clauses[[i]]
-    li <- lens[i]
-    for (j in seq_len(n_clauses)) {
+  if (min(lens) == max(lens)) {
+    return(clauses)
+  }
+
+  ord <- order(lens)
+  sorted_lens <- lens[ord]
+  sorted_clauses <- clauses[ord]
+  keep_sorted <- rep(TRUE, n_clauses)
+  max_len <- sorted_lens[n_clauses]
+
+  for (i in seq_len(n_clauses - 1L)) {
+    if (!keep_sorted[i]) {
+      next
+    }
+    li <- sorted_lens[i]
+    if (li == max_len) {
+      break
+    }
+    ci <- sorted_clauses[[i]]
+    for (j in (i + 1L):n_clauses) {
       if (
-        keep_min[j] &&
-          li < lens[j] &&
-          all(match(ci, clauses[[j]], nomatch = 0L) > 0L)
+        keep_sorted[j] &&
+          li < sorted_lens[j] &&
+          all(match(ci, sorted_clauses[[j]], nomatch = 0L) > 0L)
       ) {
-        keep_min[j] <- FALSE
+        keep_sorted[j] <- FALSE
       }
     }
   }
+
+  keep_min <- logical(n_clauses)
+  keep_min[ord] <- keep_sorted
   clauses[keep_min]
 }
 

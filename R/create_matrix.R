@@ -2,14 +2,16 @@
 #'
 #' @param spectra Spectra object
 #' @param name Row names for the resulting matrix
+#' @param pks Optional pre-extracted list of peak matrices from
+#'   [Spectra::peaksData()].
 #'
 #' @return Spectra x m/z intensity matrix; columns whose intensities are all
 #'   zero are dropped.
 #'
 #' @keywords internal
 #' @noRd
-create_matrix <- function(spectra, name) {
-  pks <- Spectra::peaksData(spectra)
+create_matrix <- function(spectra, name, pks = NULL) {
+  pks <- pks %||% Spectra::peaksData(spectra)
   n_spectra <- length(pks)
 
   lens <- vapply(pks, nrow, integer(1L))

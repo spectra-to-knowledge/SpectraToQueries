@@ -70,13 +70,15 @@ build_feature_matrix <- function(
   decimals,
   n_spec_min
 ) {
-  mat <- create_matrix(spectra_obj, name = spectra_obj$SKELETON)
+  pks <- Spectra::peaksData(spectra_obj)
+  mat <- create_matrix(spectra_obj, name = spectra_obj$SKELETON, pks = pks)
   refine_feature_mzs(
     mat,
     spectra = spectra_obj,
     decimals = decimals,
     dalton = dalton,
-    ppm = ppm
+    ppm = ppm,
+    pks = pks
   ) |>
     filter_matrix(n = n_spec_min)
 }
