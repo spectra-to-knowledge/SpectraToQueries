@@ -68,6 +68,9 @@ SpectraToQueries::spectra_to_queries(
 ```
 
 Pass `export = NULL` to return the `data.frame` without writing a file to disk.
+For small libraries (\< 1,000 spectra), calling
+`BiocParallel::register(BiocParallel::SerialParam())` beforehand avoids parallel
+fork overhead.
 
 ### Parameters
 

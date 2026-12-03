@@ -193,7 +193,10 @@ extract_feature_matrix <- function(
 #'   absolute negative-class `phi` correlation penalty during forward mRMR
 #'   candidate selection (`score = best_conj_mcc - mrmr_redundancy_weight *
 #'   mean_abs_phi`). Set to `0` to disable redundancy penalization. Default is
-#'   `0.3` (empirical heuristic from Szwarc et al. 2025).
+#'   `0.3` (empirical heuristic from Szwarc et al. 2025); on MIADB, weights in
+#'   `[0.1, 0.3]` give nearly identical, parsimonious queries, whereas `0`
+#'   trades ~0.01 higher mean MCC for slightly more ions and weights `>= 0.5`
+#'   lower grouped mean MCC.
 #' @param verbose Logical scalar; if `TRUE`, prints pipeline progress messages.
 #'   Default is `FALSE`.
 #'

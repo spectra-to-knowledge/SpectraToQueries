@@ -46,6 +46,13 @@
   selection.
 - Indexed fragment and neutral-loss peak matching with `findInterval()` in
   `precompute_ion_hits()`.
+- Vectorized Branch-and-Bound child expansion (`prune_skeleton_bnb()`) using
+  logical matrices and active row indices, halving memory allocations.
+- Eliminated redundant `Spectra::applyProcessing()` materialization and
+  duplicate `Spectra::peaksData()` calls in `harmonize_mzs()` and
+  `build_feature_matrix()`.
+- Sorted disjunctive normal form clauses once by ascending length in
+  `drop_superset_clauses()` to skip impossible superset checks.
 
 ## Documentation
 
