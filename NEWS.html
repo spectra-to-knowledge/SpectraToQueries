@@ -272,6 +272,7 @@ ul.task-list li input[type="checkbox"] {
 <li>Replaced <code>duplicated(..., MARGIN = 2L)</code> in <code>select_mrmr_ions()</code> with <code>dedup_binary_cols()</code> using <code>colSums()</code> bucketing and 32-row <code>packBits()</code> refinement.</li>
 <li>Replaced the double dense transpose in <code>refine_feature_mzs()</code> with sparse nonzero column collapsing (<code>collapse_feature_cols()</code>).</li>
 <li>Replaced eager <code>p x p</code> <code>compute_abs_phi()</code> in <code>select_mrmr_ions()</code> with incremental on-demand <code>phi</code> columns (<code>compute_abs_phi_to_cols()</code>) and skipped <code>phi</code> computation entirely when <code>mrmr_redundancy_weight == 0</code>.</li>
+<li>Precomputed peak weights in <code>refine_feature_mzs()</code> (with single-interval fast-path), avoided dense <code>cbind()</code> across fragment and neutral-loss feature matrices in <code>spectra_to_queries()</code>, and switched <code>select_mrmr_ions()</code> to integer column indexing without redundant <code>sub_mat</code> slicing.</li>
 </ul>
 </section>
 <section id="documentation" class="level2">
