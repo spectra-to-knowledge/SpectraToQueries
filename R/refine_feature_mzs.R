@@ -81,19 +81,24 @@ refine_feature_mzs <- function(
     max_tol <- max(tolerance_vec)
     left_bounds <- pmax(1L, findInterval(old_colnames - max_tol, all_mzs))
     right_bounds <- findInterval(old_colnames + max_tol, all_mzs)
+    # Match Spectra::combinePeaksData(weighted = TRUE) w + 1 weights,
+    # clamping negative intensities so weights stay >= 1.
+    w_all <- pmax(0, all_ints) + 1
+    wmz_all <- all_mzs * w_all
 
     for (i in seq_along(old_colnames)) {
       lo <- left_bounds[i]
       hi <- right_bounds[i]
-      if (hi >= lo) {
+      if (hi == lo) {
+        if (abs(all_mzs[lo] - old_colnames[i]) <= tolerance_vec[lo]) {
+          new_colnames[i] <- wmz_all[lo] / w_all[lo]
+        }
+      } else if (hi > lo) {
         idx <- lo:hi
         within <- abs(all_mzs[idx] - old_colnames[i]) <= tolerance_vec[idx]
         if (any(within)) {
           hit_idx <- idx[within]
-          # Match Spectra::combinePeaksData(weighted = TRUE) w + 1 weights,
-          # clamping negative intensities so weights stay >= 1.
-          w <- pmax(0, all_ints[hit_idx]) + 1
-          new_colnames[i] <- sum(all_mzs[hit_idx] * w) / sum(w)
+          new_colnames[i] <- sum(wmz_all[hit_idx]) / sum(w_all[hit_idx])
         }
       }
     }

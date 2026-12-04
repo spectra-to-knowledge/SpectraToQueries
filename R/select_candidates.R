@@ -335,7 +335,8 @@ select_mrmr_ions <- function(
   nz_mat,
   is_group,
   ions_max,
-  mrmr_redundancy_weight = 0.3
+  mrmr_redundancy_weight = 0.3,
+  cand_col_idx = NULL
 ) {
   n_cand <- length(cand_ions)
   if (n_cand <= 1L) {
@@ -349,12 +350,18 @@ select_mrmr_ions <- function(
   cand_recall <- cand_recall[ord]
 
   # Deduplicate ions with identical binary presence/absence vectors
-  sub_mat <- nz_mat[, cand_ions, drop = FALSE]
+  sub_mat <- if (is.null(cand_col_idx)) {
+    nz_mat[, cand_ions, drop = FALSE]
+  } else {
+    nz_mat[, cand_col_idx[ord], drop = FALSE]
+  }
   keep_unique <- dedup_binary_cols(sub_mat)
-  cand_ions <- cand_ions[keep_unique]
-  cand_mcc <- cand_mcc[keep_unique]
-  cand_recall <- cand_recall[keep_unique]
-  sub_mat <- sub_mat[, keep_unique, drop = FALSE]
+  if (!all(keep_unique)) {
+    cand_ions <- cand_ions[keep_unique]
+    cand_mcc <- cand_mcc[keep_unique]
+    cand_recall <- cand_recall[keep_unique]
+    sub_mat <- sub_mat[, keep_unique, drop = FALSE]
+  }
 
   if (length(cand_ions) <= ions_max) {
     return(cand_ions)
@@ -423,10 +430,8 @@ extract_candidate_ions <- function(
 
   ions_df <- data.frame(
     group = rownames(counts_mat)[row_idx],
-    group_count = group_count,
+    col_idx = col_idx,
     ion = as.character(colnames(nz_mat))[col_idx],
-    count_per_ion = count_per_ion,
-    count_per_ion_per_group = tp,
     precision = tp / count_per_ion,
     recall = tp / group_count,
     mcc = calc_mcc_vec(
@@ -460,7 +465,8 @@ extract_candidate_ions <- function(
       nz_mat = nz_mat,
       is_group = groups_vec == g,
       ions_max = ions_max,
-      mrmr_redundancy_weight = mrmr_redundancy_weight
+      mrmr_redundancy_weight = mrmr_redundancy_weight,
+      cand_col_idx = ions_df$col_idx[idx]
     )
   })
   names(ions_list) <- groups

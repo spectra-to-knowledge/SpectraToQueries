@@ -339,15 +339,17 @@ spectra_to_queries <- function(
     n_spec_min = n_spec_min
   )
 
-  merged_mat <- cbind(spectra_mat, spectra_nl_mat)
+  keep_f <- colSums(spectra_mat) > zero_val
+  keep_nl <- colSums(spectra_nl_mat) > zero_val
+  cand_cols <- unique(c(
+    colnames(spectra_mat)[keep_f],
+    colnames(spectra_nl_mat)[keep_nl]
+  ))
   rm(spectra_mat, spectra_nl_mat)
 
-  zeros <- colSums(merged_mat) <= zero_val
-  if (all(zeros)) {
+  if (length(cand_cols) == 0L) {
     return(write_query_table(empty_query_table(), export))
   }
-
-  cand_cols <- unique(colnames(merged_mat)[!zeros])
   qd <- prepare_query_data(mia_spectra, intensity_min = intensity_min)
   hits <- precompute_ion_hits(
     unique_ions = cand_cols,
