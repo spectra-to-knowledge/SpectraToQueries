@@ -78,13 +78,13 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
 # Run the full testthat suite against the local source tree
 Rscript --vanilla -e 'testthat::test_local(stop_on_failure = TRUE)'
 
-# Compute line coverage (CI enforces >= 95%)
+# Compute line coverage (CI enforces 100%)
 Rscript --vanilla -e '
 cov <- covr::package_coverage(quiet = FALSE)
 print(cov)
 covr::zero_coverage(cov)
 pct <- covr::percent_coverage(cov)
-if (pct < 95) stop(sprintf("Coverage %.2f%% is below 95%%", pct))
+if (pct < 100) stop(sprintf("Coverage %.2f%% is below 100%%", pct))
 '
 
 # Lint and spell check (load workspace first so lintr resolves internal helpers)

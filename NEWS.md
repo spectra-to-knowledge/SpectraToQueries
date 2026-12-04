@@ -61,6 +61,10 @@
 - Replaced eager `p x p` `compute_abs_phi()` in `select_mrmr_ions()` with
   incremental on-demand `phi` columns (`compute_abs_phi_to_cols()`) and skipped
   `phi` computation entirely when `mrmr_redundancy_weight == 0`.
+- Precomputed peak weights in `refine_feature_mzs()` (with single-interval
+  fast-path), avoided dense `cbind()` across fragment and neutral-loss feature
+  matrices in `spectra_to_queries()`, and switched `select_mrmr_ions()` to
+  integer column indexing without redundant `sub_mat` slicing.
 
 ## Documentation
 
