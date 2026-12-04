@@ -716,3 +716,171 @@ testthat::test_that("dedup_binary_cols matches duplicated(..., MARGIN = 2L)", {
     }
   }
 })
+
+testthat::test_that("scoring and deduplication handle edge boundaries", {
+  # prepare_query_data: 0-intensity kept at 0; 1-peak kept when > 0
+  df_q <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0), 150.0),
+    list(c(0.0, 100.0), 10.0),
+    precursorMz = c(300.0, 300.0)
+  )
+  sp_q <- Spectra::Spectra(df_q)
+  testthat::expect_identical(
+    prepare_query_data(sp_q, 0.0)$mz[[1L]],
+    c(100.0, 200.0)
+  )
+  testthat::expect_identical(
+    unname(prepare_query_data(sp_q, 50.0)$mz[[2L]]),
+    150.0
+  )
+
+  # match_fragment_hits single isolated peak (hi == lo)
+  testthat::expect_identical(
+    match_fragment_hits(
+      100.0,
+      list(100.0, 200.0),
+      dalton = 0.01,
+      ppm = 0,
+      n_spec = 2L
+    ),
+    list(c(TRUE, FALSE))
+  )
+
+  # precompute_ion_hits with 1 valid precursor spectrum and empty ion token
+  hits_1v <- precompute_ion_hits(
+    c("100_frag", ""),
+    all_mz = list(c(100.0, 200.0), 100.0),
+    precursor_mz = c(300.0, NA_real_),
+    valid_prec_and_spec = c(TRUE, FALSE),
+    dalton = 0.01,
+    ppm = 0
+  )
+  testthat::expect_identical(hits_1v[["100_frag"]], c(TRUE, TRUE))
+  testthat::expect_identical(hits_1v[[2L]], c(FALSE, FALSE))
+
+  hits_1nl <- precompute_ion_hits(
+    "100_nl",
+    all_mz = list(200.0, 200.0),
+    precursor_mz = c(300.0, NA_real_),
+    valid_prec_and_spec = c(TRUE, FALSE),
+    dalton = 0.01,
+    ppm = 0
+  )
+  testthat::expect_identical(hits_1nl[["100_nl"]], c(TRUE, FALSE))
+
+  # dedup_binary_cols 4-col 35-row matrix where gid*(m-1)+w_id would collide
+  # (m = 4; col 2: gid=2, w_id=1 -> 7; col 4: gid=1, w_id=4 -> 7)
+  m_coll <- matrix(FALSE, nrow = 35L, ncol = 4L)
+  m_coll[2L, 1L] <- TRUE
+  m_coll[33L, 1L] <- TRUE
+  m_coll[1L, 2L] <- TRUE
+  m_coll[33L, 2L] <- TRUE
+  m_coll[1L, 3L] <- TRUE
+  m_coll[35L, 3L] <- TRUE
+  m_coll[2L, 4L] <- TRUE
+  m_coll[34L, 4L] <- TRUE
+  testthat::expect_identical(
+    dedup_binary_cols(m_coll),
+    c(TRUE, TRUE, TRUE, TRUE)
+  )
+
+  # select_mrmr_ions deduplicates when > ions_max and duplicates exist
+  nz_dup <- matrix(
+    c(
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      TRUE,
+      FALSE,
+      TRUE,
+      FALSE,
+      FALSE,
+      TRUE,
+      FALSE,
+      TRUE
+    ),
+    nrow = 4L,
+    ncol = 4L,
+    dimnames = list(
+      c("A", "A", "B", "B"),
+      c("10_frag", "20_frag", "30_frag", "40_frag")
+    )
+  )
+  sel_dup <- select_mrmr_ions(
+    cand_ions = c("10_frag", "20_frag", "30_frag", "40_frag"),
+    cand_mcc = c(1, 1, 0, 0),
+    cand_recall = c(1, 1, 0.5, 0.5),
+    nz_mat = nz_dup,
+    is_group = c(TRUE, TRUE, FALSE, FALSE),
+    ions_max = 2L
+  )
+  testthat::expect_identical(sel_dup, c("10_frag", "30_frag"))
+
+  # select_forward_mrmr_ions consumes single remaining col when n_sel < ions_max
+  sub_1 <- matrix(
+    c(TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE),
+    nrow = 4L,
+    ncol = 2L
+  )
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = 1L,
+      cand_mcc = c(0.5, 0.5),
+      sub_mat = sub_1,
+      neg_mat = sub_1[3:4, , drop = FALSE],
+      is_group = c(TRUE, TRUE, FALSE, FALSE),
+      ions_max = 2L
+    ),
+    1:2
+  )
+
+  # extract_candidate_ions: 1x1 matrix + exact recall_min boundary
+  m_1x1 <- matrix(1, nrow = 1L, ncol = 1L, dimnames = list("A", "100_frag"))
+  testthat::expect_identical(
+    extract_candidate_ions(
+      m_1x1,
+      1L,
+      n_skel_min = 1L,
+      n_spec_min = 1L,
+      ions_max = 1L,
+      0,
+      0,
+      0
+    ),
+    list(A = "100_frag")
+  )
+  m_rec <- matrix(
+    c(1, 0, 0, 0),
+    nrow = 4L,
+    ncol = 1L,
+    dimnames = list(c("A", "A", "B", "B"), "100_frag")
+  )
+  testthat::expect_identical(
+    extract_candidate_ions(m_rec, 4L, 2L, 1L, 2L, 0, recall_min = 0.5, 0),
+    list(A = "100_frag")
+  )
+
+  # prune_skeleton_bnb reaching k = 3 (n_act > 0 in level 2)
+  hits_3 <- list(
+    a = c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE),
+    b = c(TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE),
+    c = c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE, FALSE)
+  )
+  skel_3 <- c(rep("Pos", 3L), rep("Neg", 5L))
+  bnb_3 <- prune_skeleton_bnb(
+    "Pos",
+    c("a", "b", "c"),
+    skel_3,
+    hits_3,
+    max_ions = 3L,
+    decimals = 4L,
+    total_spectra = 8L
+  )
+  testthat::expect_true(any(lengths(bnb_3$ions) == 3L))
+})

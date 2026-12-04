@@ -390,4 +390,69 @@ testthat::test_that("collapse_feature_cols matches rowsum transpose", {
     collapse_feature_cols(m_noname, g_dup),
     t(rowsum(t(m_noname), g_dup, reorder = FALSE))
   )
+
+  # 3-row matrix with single nonzero and colliding columns kills ((nz-1)%%nr)
+  m_single_nz <- matrix(
+    c(0, 42, 0, 0, 0, 0),
+    nrow = 3L,
+    ncol = 2L,
+    dimnames = list(c("R1", "R2", "R3"), c("100.01", "100.02"))
+  )
+  testthat::expect_identical(
+    collapse_feature_cols(m_single_nz, c(100, 100)),
+    matrix(
+      c(0, 42, 0),
+      nrow = 3L,
+      ncol = 1L,
+      dimnames = list(c("R1", "R2", "R3"), "100")
+    )
+  )
+
+  m_3row <- matrix(
+    c(1, 2, 3, 4, 5, 6),
+    nrow = 3L,
+    ncol = 2L,
+    dimnames = list(c("R1", "R2", "R3"), c("100.01", "100.02"))
+  )
+  testthat::expect_identical(
+    collapse_feature_cols(m_3row, c(100, 100)),
+    matrix(
+      c(5, 7, 9),
+      nrow = 3L,
+      ncol = 1L,
+      dimnames = list(c("R1", "R2", "R3"), "100")
+    )
+  )
+})
+
+testthat::test_that("normalize_peaks and refine_feature_mzs edge boundaries", {
+  norm_fn <- normalize_peaks()
+  pk1 <- matrix(
+    c(100.0, 50.0),
+    nrow = 1L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  res1 <- norm_fn(pk1)
+  testthat::expect_identical(unname(res1[, "intensity"]), 100.0)
+
+  # 2-peak consensus (hi > lo) + exact closed tolerance boundary (<= vs <)
+  sp2 <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.0, 100.4)),
+    list(c(100.0, 100.0))
+  ))
+  feat_bnd <- matrix(
+    c(1, 2),
+    nrow = 1L,
+    ncol = 2L,
+    dimnames = list("A", c("100.25", "100.650001"))
+  )
+  ref_bnd <- refine_feature_mzs(
+    feat_bnd,
+    spectra = sp2,
+    dalton = 0.25,
+    ppm = 0,
+    decimals = 6L
+  )
+  testthat::expect_identical(colnames(ref_bnd), c("100.2", "100.650001"))
 })

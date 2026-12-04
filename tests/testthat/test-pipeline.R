@@ -677,3 +677,44 @@ testthat::test_that("load_input_spectra logs verbose messages across modes", {
     fixed = TRUE
   )))
 })
+
+testthat::test_that("pipeline handles 1-spectrum, no-collision, and cutoff", {
+  # 1-spectrum input with 1 fragment peak and n_skel_min = 1L, n_spec_min = 1L
+  df_1 <- make_spectra_df(
+    "Solo",
+    list(100.0),
+    list(100.0),
+    precursorMz = 300.0
+  )
+  testthat::expect_no_warning({
+    res_1 <- spectra_to_queries(
+      df_1,
+      export = NULL,
+      n_skel_min = 1L,
+      n_spec_min = 1L
+    )
+  })
+  testthat::expect_identical(nrow(res_1), 1L)
+  testthat::expect_identical(res_1$combined_ions, "100_frag")
+
+  # filter_precursor_peaks_finite: 1-peak at exact cutoff & prec_mz = 0
+  f_cut <- filter_precursor_peaks_finite(dalton = 1.0, ppm = 0)
+  pk_at_cut <- matrix(
+    c(99.0, 100.0),
+    nrow = 1L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(nrow(f_cut(pk_at_cut, precursorMz = 100.0)), 0L)
+  pk_below <- matrix(
+    c(98.9, 100.0),
+    nrow = 1L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(nrow(f_cut(pk_below, precursorMz = 100.0)), 1L)
+  pk_zero <- matrix(
+    c(0.0, 100.0),
+    nrow = 1L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(nrow(f_cut(pk_zero, precursorMz = 0.0)), 1L)
+})
