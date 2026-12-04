@@ -22,7 +22,7 @@ reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
    - `Rscript --vanilla -e 'testthat::test_local(stop_on_failure = TRUE)'`
    - `prek run --all-files`
 5. Coverage and tarball check (before finishing substantial work):
-   - `Rscript --vanilla -e 'cov <- covr::package_coverage(); stopifnot(covr::percent_coverage(cov) >= 95)'`
+   - `Rscript --vanilla -e 'cov <- covr::package_coverage(); stopifnot(covr::percent_coverage(cov) >= 100)'`
    - `R CMD build . && R CMD check --no-manual SpectraToQueries_*.tar.gz`
 
 ## Repository Map
@@ -45,7 +45,7 @@ reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
 - `vignettes/`: `spectra-to-queries.qmd` (excluded from tarball via
   `.Rbuildignore`, built by `altdoc` on CI).
 - `.github/workflows/`: CI for `R-CMD-check`, `format-check`, `test-coverage`
-  (`>= 95%`), `external-use`, `altdoc`, and `update-citation-cff`.
+  (`100%`), `external-use`, `altdoc`, and `update-citation-cff`.
 
 ## Non-Negotiable Rules
 

@@ -69,7 +69,7 @@ Then run `prek run --files CITATION.cff` (twice if hooks trim trailing spaces).
 - [ ] `spelling::spell_check_package()` returns 0 rows
 - [ ] `testthat::test_local(stop_on_failure = TRUE)` passes with 0
   fails/warnings/skips
-- [ ] `covr::percent_coverage(covr::package_coverage()) >= 95`
+- [ ] `covr::percent_coverage(covr::package_coverage()) >= 100`
 - [ ] `prek run --all-files` passes on clean second run
 - [ ] Clean archive check passes (`git archive HEAD` into temp dir ->
   `R CMD build .` -> `R CMD check --no-manual` with 0 errors and 0 warnings)
