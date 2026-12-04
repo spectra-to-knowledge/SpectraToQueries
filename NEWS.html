@@ -259,6 +259,7 @@ ul.task-list li input[type="checkbox"] {
 <li><code>to_massql()</code> raises <code>stq_input_error</code> on malformed or non-positive ion tokens instead of dropping them.</li>
 <li><code>MS2PROD</code> <code>TOLERANCEMZ</code> values are rounded up to 1e-6 Da so the emitted window contains the window used to compute MCC (bundled reference queries: 20 tolerances +1e-6 Da; MCC and ion combinations unchanged).</li>
 <li><code>decimals</code>, <code>ions_max</code>, <code>n_skel_min</code>, and <code>n_spec_min</code> must be whole numbers.</li>
+<li><code>preprocess_spectra()</code> now pads deisotoping with unreachable high-m/z sentinels to avoid non-deterministic trailing-peak deisotoping failures caused by an upstream <code>MsCoreUtils</code> boundary read.</li>
 </ul>
 </section>
 <section id="performance" class="level2">
