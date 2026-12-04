@@ -36,6 +36,39 @@ filter_precursor_peaks_finite <- function(dalton, ppm) {
   }
 }
 
+#' @title Pad high-m/z sentinels before deisotoping
+#' @keywords internal
+#' @noRd
+pad_deisotope_sentinels <- function(dalton, ppm) {
+  function(x, ...) {
+    nr <- nrow(x)
+    if (nr == 0L || !is.finite(x[nr, 1L])) {
+      return(x)
+    }
+    s1 <- max(
+      1e5,
+      (x[nr, 1L] + 1000.0) * (1.0 + ppm / 1e6) + dalton + 1000.0
+    )
+    sentinels <- x[c(nr, nr), , drop = FALSE]
+    sentinels[, 1L] <- c(s1, s1 + 1e5)
+    sentinels[, 2L] <- c(1.0, 1.0)
+    rbind(x, sentinels)
+  }
+}
+
+#' @title Strip high-m/z sentinels after deisotoping
+#' @keywords internal
+#' @noRd
+strip_deisotope_sentinels <- function() {
+  function(x, ...) {
+    nr <- nrow(x)
+    if (nr < 2L || !is.finite(x[nr, 1L])) {
+      return(x)
+    }
+    x[seq_len(nr - 2L), , drop = FALSE]
+  }
+}
+
 #' @title Preprocess spectra (reduce, combine by title, deisotope, normalize)
 #' @keywords internal
 #' @noRd
@@ -51,7 +84,9 @@ preprocess_spectra <- function(spectra_obj, dalton, ppm, intensity_min) {
     }
   }
   sp |>
+    Spectra::addProcessing(pad_deisotope_sentinels(dalton, ppm)) |>
     Spectra::deisotopeSpectra(tolerance = dalton, ppm = ppm) |>
+    Spectra::addProcessing(strip_deisotope_sentinels()) |>
     Spectra::addProcessing(
       filter_precursor_peaks_finite(dalton, ppm),
       spectraVariables = "precursorMz"

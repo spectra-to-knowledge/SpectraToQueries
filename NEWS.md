@@ -39,6 +39,9 @@
   contains the window used to compute MCC (bundled reference queries: 20
   tolerances +1e-6 Da; MCC and ion combinations unchanged).
 - `decimals`, `ions_max`, `n_skel_min`, and `n_spec_min` must be whole numbers.
+- `preprocess_spectra()` now pads deisotoping with unreachable high-m/z
+  sentinels to avoid non-deterministic trailing-peak deisotoping failures caused
+  by an upstream `MsCoreUtils` boundary read.
 
 ## Performance
 

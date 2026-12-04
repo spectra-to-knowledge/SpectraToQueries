@@ -456,3 +456,83 @@ testthat::test_that("normalize_peaks and refine_feature_mzs edge boundaries", {
   )
   testthat::expect_identical(colnames(ref_bnd), c("100.2", "100.650001"))
 })
+
+testthat::test_that("deisotoping guards trailing-peak OOB and edge matrices", {
+  pad_fn <- pad_deisotope_sentinels(dalton = 0.01, ppm = 30)
+  strip_fn <- strip_deisotope_sentinels()
+
+  pk_empty <- matrix(
+    numeric(0),
+    nrow = 0L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(pad_fn(pk_empty), pk_empty)
+  testthat::expect_identical(strip_fn(pk_empty), pk_empty)
+
+  pk_one <- matrix(
+    c(100.0, 50.0),
+    nrow = 1L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  pk_one_pad <- pad_fn(pk_one)
+  testthat::expect_identical(nrow(pk_one_pad), 3L)
+  testthat::expect_true(all(pk_one_pad[2L:3L, "mz"] >= 1e5))
+  testthat::expect_identical(strip_fn(pk_one), pk_one)
+  testthat::expect_identical(strip_fn(pk_one_pad), pk_one)
+
+  pk_inf_1 <- matrix(
+    c(Inf, 50.0),
+    nrow = 1L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(pad_fn(pk_inf_1), pk_inf_1)
+  testthat::expect_identical(strip_fn(pk_inf_1), pk_inf_1)
+
+  pk_inf_2 <- matrix(
+    c(100.0, Inf, 50.0, 25.0),
+    nrow = 2L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(pad_fn(pk_inf_2), pk_inf_2)
+  testthat::expect_identical(strip_fn(pk_inf_2), pk_inf_2)
+
+  pk_two <- matrix(
+    c(100.0, 200.0, 50.0, 80.0, 1.0, 2.0),
+    nrow = 2L,
+    ncol = 3L,
+    dimnames = list(NULL, c("mz", "intensity", "extra"))
+  )
+  pk_two_pad <- pad_fn(pk_two)
+  testthat::expect_identical(nrow(pk_two_pad), 4L)
+  testthat::expect_identical(strip_fn(pk_two_pad), pk_two)
+
+  # Regression: Vincosamide.mgf 4-peak trailing [13]C1 isotope after seeding
+  # and freeing 4-Vcell slots with trailing NA_real_
+  sp_vinc <- Spectra::Spectra(make_spectra_df(
+    skeleton = "Arboricininan+Antirhinan+Vallesiachotaman",
+    mz = list(c(337.170489721, 337.328947696, 337.385098080, 338.173226858)),
+    intensity = list(c(
+      0.122392079216,
+      0.002942337927,
+      0.001822463822,
+      0.006665595570
+    )),
+    precursorMz = 499.2101
+  ))
+  pool <- lapply(seq_len(20000L), function(i) c(1.0, 2.0, 3.0, NA_real_))
+  rm(pool)
+  invisible(gc())
+  sp_prep <- preprocess_spectra(
+    sp_vinc,
+    dalton = 0.01,
+    ppm = 30,
+    intensity_min = 0
+  )
+  mzs_out <- Spectra::peaksData(sp_prep)[[1L]][, "mz"]
+  testthat::expect_identical(length(mzs_out), 3L)
+  testthat::expect_false(any(abs(mzs_out - 338.173226858) < 1e-4))
+})
