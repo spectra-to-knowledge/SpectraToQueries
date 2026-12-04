@@ -22,7 +22,7 @@ testthat::test_that("query matching helpers work across all branches", {
     list(numeric(0), numeric(0), numeric(0), 200.0)
   )
 
-  all_mz <- list(c(100.0, 150.0), c(0.0, 100.0, 200.0), c(250.0), numeric(0))
+  all_mz <- list(c(100.0, 150.0), c(0.0, 100.0, 200.0), 250.0, numeric(0))
   prec_mz <- c(Inf, 250.0, 300.0, 250.0)
   valid_ps <- is.finite(prec_mz) & (lengths(all_mz) > 0L)
   for (bad in c("bad_ion", "Inf_frag", "100_fragment")) {

@@ -1,20 +1,15 @@
-#' @title Search ion combinations for one skeleton via Branch-and-Bound
+#' @title Build positive/negative hit matrices and initial BnB frontier
 #' @keywords internal
 #' @noRd
-prune_skeleton_bnb <- function(
-  s,
+init_bnb_state <- function(
   cands,
   skeleton,
+  s,
   hits_lookup,
-  max_ions,
   decimals,
   total_spectra
 ) {
   m <- length(cands)
-  if (m == 0L) {
-    return(NULL)
-  }
-
   is_pos <- !is.na(skeleton) & (skeleton == s)
   is_neg <- !is.na(skeleton) & (skeleton != s)
   n_pos <- sum(is_pos)
@@ -53,104 +48,199 @@ prune_skeleton_bnb <- function(
     calc_mcc_vec(kept_tp, kept_fp, n_pos, total_spectra),
     decimals
   ))
+
+  list(
+    pos_mat = pos_mat,
+    neg_mat = neg_mat,
+    n_pos = n_pos,
+    kept_tp = kept_tp,
+    kept_fp = kept_fp,
+    active = active,
+    best_mcc = best_mcc
+  )
+}
+
+#' @title Filter BnB frontier nodes whose zero-FP upper bound exceeds best_mcc
+#' @keywords internal
+#' @noRd
+filter_expandable_bnb_nodes <- function(
+  active,
+  m,
+  n_pos,
+  total_spectra,
+  decimals,
+  best_mcc
+) {
+  Filter(
+    function(node) {
+      node$last < m &&
+        node$tp > 0 &&
+        node$fp > 0 &&
+        round(
+          calc_mcc_vec(node$tp, 0.0, n_pos, total_spectra),
+          decimals
+        ) >
+          best_mcc
+    },
+    active
+  )
+}
+
+#' @title Expand one BnB search level across all expandable parent nodes
+#' @keywords internal
+#' @noRd
+expand_bnb_level <- function(
+  expandable,
+  cands,
+  pos_mat,
+  neg_mat,
+  n_pos,
+  total_spectra,
+  decimals,
+  best_mcc,
+  has_next_level
+) {
+  m <- length(cands)
+  max_children <- sum(m - vapply(expandable, `[[`, integer(1L), "last"))
+  next_active <- if (has_next_level) vector("list", max_children) else NULL
+  lvl_ions <- vector("list", max_children)
+  lvl_tp <- numeric(max_children)
+  lvl_fp <- numeric(max_children)
+  n_next <- 0L
+  n_act <- 0L
+
+  for (node in expandable) {
+    cand_js <- (node$last + 1L):m
+    nh <- node$nh
+    fp_vec <- colSums(neg_mat[nh, cand_js, drop = FALSE])
+    # Prune if adding ion j fails to eliminate any false positives
+    keep_fp <- fp_vec < node$fp
+    if (!any(keep_fp)) {
+      next
+    }
+    cand_js <- cand_js[keep_fp]
+    fp_vec <- fp_vec[keep_fp]
+
+    ph <- node$ph
+    tp_vec <- colSums(pos_mat[ph, cand_js, drop = FALSE])
+    keep_tp <- tp_vec > 0
+    if (!any(keep_tp)) {
+      next
+    }
+    cand_js <- cand_js[keep_tp]
+    fp_vec <- fp_vec[keep_tp]
+    tp_vec <- tp_vec[keep_tp]
+
+    mcc_vec <- round(
+      calc_mcc_vec(tp_vec, fp_vec, n_pos, total_spectra),
+      decimals
+    )
+    best_mcc <- max(best_mcc, max(mcc_vec))
+
+    base_idx <- node$idx
+    for (r in seq_along(cand_js)) {
+      j <- cand_js[r]
+      idx_new <- c(base_idx, j)
+      n_next <- n_next + 1L
+      lvl_ions[[n_next]] <- cands[idx_new]
+      lvl_tp[n_next] <- tp_vec[r]
+      lvl_fp[n_next] <- fp_vec[r]
+      if (has_next_level && j < m && fp_vec[r] > 0) {
+        n_act <- n_act + 1L
+        next_active[[n_act]] <- list(
+          idx = idx_new,
+          last = j,
+          ph = ph[pos_mat[ph, j]],
+          nh = nh[neg_mat[nh, j]],
+          tp = tp_vec[r],
+          fp = fp_vec[r]
+        )
+      }
+    }
+  }
+
+  keep_idx <- seq_len(n_next)
+  list(
+    ions = lvl_ions[keep_idx],
+    tp = lvl_tp[keep_idx],
+    fp = lvl_fp[keep_idx],
+    active = if (n_act > 0L) next_active[seq_len(n_act)] else list(),
+    best_mcc = best_mcc
+  )
+}
+
+#' @title Search ion combinations for one skeleton via Branch-and-Bound
+#' @keywords internal
+#' @noRd
+prune_skeleton_bnb <- function(
+  s,
+  cands,
+  skeleton,
+  hits_lookup,
+  max_ions,
+  decimals,
+  total_spectra
+) {
+  m <- length(cands)
+  if (m == 0L) {
+    return(NULL)
+  }
+
+  st <- init_bnb_state(
+    cands = cands,
+    skeleton = skeleton,
+    s = s,
+    hits_lookup = hits_lookup,
+    decimals = decimals,
+    total_spectra = total_spectra
+  )
+  active <- st$active
+  best_mcc <- st$best_mcc
   max_k <- min(m, as.integer(max_ions))
   level_ions <- vector("list", max_k)
   level_tp <- vector("list", max_k)
   level_fp <- vector("list", max_k)
   level_ions[[1L]] <- as.list(cands)
-  level_tp[[1L]] <- kept_tp
-  level_fp[[1L]] <- kept_fp
+  level_tp[[1L]] <- st$kept_tp
+  level_fp[[1L]] <- st$kept_fp
   n_levels <- 1L
 
   for (k in seq_len(max(0L, max_k - 1L))) {
-    # Prune nodes that cannot strictly beat best_mcc at larger cardinality
-    expandable <- Filter(
-      function(node) {
-        node$last < m &&
-          node$tp > 0 &&
-          node$fp > 0 &&
-          round(
-            calc_mcc_vec(node$tp, 0.0, n_pos, total_spectra),
-            decimals
-          ) >
-            best_mcc
-      },
-      active
+    expandable <- filter_expandable_bnb_nodes(
+      active = active,
+      m = m,
+      n_pos = st$n_pos,
+      total_spectra = total_spectra,
+      decimals = decimals,
+      best_mcc = best_mcc
     )
     if (length(expandable) == 0L) {
       break
     }
 
-    has_next_level <- k < (max_k - 1L)
-    max_children <- sum(m - vapply(expandable, `[[`, integer(1L), "last"))
-    next_active <- if (has_next_level) vector("list", max_children) else NULL
-    lvl_ions <- vector("list", max_children)
-    lvl_tp <- numeric(max_children)
-    lvl_fp <- numeric(max_children)
-    n_next <- 0L
-    n_act <- 0L
-
-    for (node in expandable) {
-      cand_js <- (node$last + 1L):m
-      nh <- node$nh
-      fp_vec <- colSums(neg_mat[nh, cand_js, drop = FALSE])
-      # Prune if adding ion j fails to eliminate any false positives
-      keep_fp <- fp_vec < node$fp
-      if (!any(keep_fp)) {
-        next
-      }
-      cand_js <- cand_js[keep_fp]
-      fp_vec <- fp_vec[keep_fp]
-
-      ph <- node$ph
-      tp_vec <- colSums(pos_mat[ph, cand_js, drop = FALSE])
-      keep_tp <- tp_vec > 0
-      if (!any(keep_tp)) {
-        next
-      }
-      cand_js <- cand_js[keep_tp]
-      fp_vec <- fp_vec[keep_tp]
-      tp_vec <- tp_vec[keep_tp]
-
-      mcc_vec <- round(
-        calc_mcc_vec(tp_vec, fp_vec, n_pos, total_spectra),
-        decimals
-      )
-      best_mcc <- max(best_mcc, max(mcc_vec))
-
-      base_idx <- node$idx
-      for (r in seq_along(cand_js)) {
-        j <- cand_js[r]
-        idx_new <- c(base_idx, j)
-        n_next <- n_next + 1L
-        lvl_ions[[n_next]] <- cands[idx_new]
-        lvl_tp[n_next] <- tp_vec[r]
-        lvl_fp[n_next] <- fp_vec[r]
-        if (has_next_level && j < m && fp_vec[r] > 0) {
-          n_act <- n_act + 1L
-          next_active[[n_act]] <- list(
-            idx = idx_new,
-            last = j,
-            ph = ph[pos_mat[ph, j]],
-            nh = nh[neg_mat[nh, j]],
-            tp = tp_vec[r],
-            fp = fp_vec[r]
-          )
-        }
-      }
-    }
-    if (n_next == 0L) {
+    lvl <- expand_bnb_level(
+      expandable = expandable,
+      cands = cands,
+      pos_mat = st$pos_mat,
+      neg_mat = st$neg_mat,
+      n_pos = st$n_pos,
+      total_spectra = total_spectra,
+      decimals = decimals,
+      best_mcc = best_mcc,
+      has_next_level = k < (max_k - 1L)
+    )
+    best_mcc <- lvl$best_mcc
+    if (length(lvl$ions) == 0L) {
       break
     }
-    keep_idx <- seq_len(n_next)
     n_levels <- n_levels + 1L
-    level_ions[[n_levels]] <- lvl_ions[keep_idx]
-    level_tp[[n_levels]] <- lvl_tp[keep_idx]
-    level_fp[[n_levels]] <- lvl_fp[keep_idx]
-    if (n_act == 0L) {
+    level_ions[[n_levels]] <- lvl$ions
+    level_tp[[n_levels]] <- lvl$tp
+    level_fp[[n_levels]] <- lvl$fp
+    if (length(lvl$active) == 0L) {
       break
     }
-    active <- next_active[seq_len(n_act)]
+    active <- lvl$active
   }
 
   kept_combs <- do.call(c, level_ions[seq_len(n_levels)])

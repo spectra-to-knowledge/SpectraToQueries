@@ -311,7 +311,7 @@ spectra_to_queries <- function(
   mia_spectra_nl <- mia_spectra_1 |>
     Spectra::neutralLoss(
       Spectra::PrecursorMzParam(
-        filterPeaks = c("abovePrecursor"),
+        filterPeaks = "abovePrecursor",
         msLevel = 2L,
         tolerance = dalton,
         ppm = ppm

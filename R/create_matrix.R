@@ -1,49 +1,21 @@
-#' @title Create matrix
-#'
-#' @param spectra Spectra object
-#' @param name Row names for the resulting matrix
-#' @param pks Optional pre-extracted list of peak matrices from
-#'   [Spectra::peaksData()].
-#'
-#' @return Spectra x m/z intensity matrix; columns whose intensities are all
-#'   zero are dropped.
-#'
+#' @title Build matrix for spectra sharing an identical sorted finite m/z grid
 #' @keywords internal
 #' @noRd
-create_matrix <- function(spectra, name, pks = NULL) {
-  pks <- pks %||% Spectra::peaksData(spectra)
-  n_spectra <- length(pks)
+create_matrix_fast_grid <- function(pks, ref_mz, n_spectra, name) {
+  all_int <- unlist(lapply(pks, function(x) x[, 2L]), use.names = FALSE)
+  all_int[!is.finite(all_int)] <- 0
+  dim(all_int) <- c(length(ref_mz), n_spectra)
+  keep_cols <- rowSums(all_int) > 0
+  spectra_mat <- t(all_int[keep_cols, , drop = FALSE])
+  colnames(spectra_mat) <- ref_mz[keep_cols]
+  rownames(spectra_mat) <- name
+  spectra_mat
+}
 
-  lens <- vapply(pks, nrow, integer(1L))
-  if (all(lens == 0L)) {
-    spectra_mat <- matrix(0, nrow = n_spectra, ncol = 0L)
-    rownames(spectra_mat) <- name
-    return(spectra_mat)
-  }
-
-  # Fast column-major path when all spectra share the exact same sorted m/z grid
-  ref_mz <- pks[[1L]][, 1L]
-  if (
-    length(unique(lens)) == 1L &&
-      all(is.finite(ref_mz)) &&
-      !is.unsorted(ref_mz, strictly = TRUE) &&
-      all(vapply(
-        pks[-1L],
-        function(x) identical(x[, 1L], ref_mz),
-        logical(1L)
-      ))
-  ) {
-    all_int <- unlist(lapply(pks, function(x) x[, 2L]), use.names = FALSE)
-    all_int[!is.finite(all_int)] <- 0
-    dim(all_int) <- c(lens[1L], n_spectra)
-    keep_cols <- rowSums(all_int) > 0
-    spectra_mat <- t(all_int[keep_cols, , drop = FALSE])
-    colnames(spectra_mat) <- ref_mz[keep_cols]
-    rownames(spectra_mat) <- name
-    return(spectra_mat)
-  }
-
-  # Sparse path: spectra with differing m/z grids
+#' @title Build matrix for spectra with differing or non-finite m/z grids
+#' @keywords internal
+#' @noRd
+create_matrix_sparse <- function(pks, lens, n_spectra, name) {
   all_mz <- unlist(lapply(pks, function(x) x[, 1L]), use.names = FALSE)
   all_int <- unlist(lapply(pks, function(x) x[, 2L]), use.names = FALSE)
   row_idx <- rep.int(seq_len(n_spectra), lens)
@@ -73,6 +45,40 @@ create_matrix <- function(spectra, name, pks = NULL) {
   spectra_mat <- spectra_mat[, keep_cols, drop = FALSE]
   colnames(spectra_mat) <- u_mz[keep_cols]
   rownames(spectra_mat) <- name
-
   spectra_mat
+}
+
+#' @title Create matrix
+#'
+#' @param spectra Spectra object
+#' @param name Row names for the resulting matrix
+#' @param pks Optional pre-extracted list of peak matrices from
+#'   [Spectra::peaksData()].
+#'
+#' @return Spectra x m/z intensity matrix; columns whose intensities are all
+#'   zero are dropped.
+#'
+#' @keywords internal
+#' @noRd
+create_matrix <- function(spectra, name, pks = NULL) {
+  pks <- pks %||% Spectra::peaksData(spectra)
+  n_spectra <- length(pks)
+
+  lens <- vapply(pks, nrow, integer(1L))
+  if (all(lens == 0L)) {
+    spectra_mat <- matrix(0, nrow = n_spectra, ncol = 0L)
+    rownames(spectra_mat) <- name
+    return(spectra_mat)
+  }
+
+  ref_mz <- pks[[1L]][, 1L]
+  same_grid <- length(unique(lens)) == 1L &&
+    all(is.finite(ref_mz)) &&
+    !is.unsorted(ref_mz, strictly = TRUE) &&
+    all(vapply(pks[-1L], function(x) identical(x[, 1L], ref_mz), logical(1L)))
+  if (same_grid) {
+    return(create_matrix_fast_grid(pks, ref_mz, n_spectra, name))
+  }
+
+  create_matrix_sparse(pks, lens, n_spectra, name)
 }

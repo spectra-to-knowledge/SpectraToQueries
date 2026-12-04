@@ -4,8 +4,11 @@
 fmt_num <- function(x) {
   vapply(
     x,
-    function(v) format(v, scientific = FALSE, trim = TRUE, digits = 15L),
-    character(1L)
+    format,
+    character(1L),
+    scientific = FALSE,
+    trim = TRUE,
+    digits = 15L
   )
 }
 
@@ -86,6 +89,21 @@ canonical_ion_conjunction <- function(ions) {
   if (length(clause) == 0L) "" else paste(clause[[1L]], collapse = " & ")
 }
 
+#' @title Distribute conjunction across two absorbed DNF clause lists
+#' @keywords internal
+#' @noRd
+dnf_and_clauses <- function(lhs, rhs) {
+  out <- vector("list", length(lhs) * length(rhs))
+  idx <- 0L
+  for (a in lhs) {
+    for (b in rhs) {
+      idx <- idx + 1L
+      out[[idx]] <- c(a, b)
+    }
+  }
+  absorb_dnf_clauses(out)
+}
+
 #' @title Parse Boolean ion query string into absorbed DNF clauses
 #' @keywords internal
 #' @noRd
@@ -106,18 +124,6 @@ parse_massql_dnf <- function(q) {
     ))
   }
 
-  dnf_and <- function(lhs, rhs) {
-    out <- vector("list", length(lhs) * length(rhs))
-    idx <- 0L
-    for (a in lhs) {
-      for (b in rhs) {
-        idx <- idx + 1L
-        out[[idx]] <- c(a, b)
-      }
-    }
-    absorb_dnf_clauses(out)
-  }
-
   parse_or <- function() {
     res <- parse_and()
     while (peek() == "|") {
@@ -131,7 +137,7 @@ parse_massql_dnf <- function(q) {
     res <- parse_atom()
     while (peek() == "&") {
       state$pos <- state$pos + 1L
-      res <- dnf_and(res, parse_atom())
+      res <- dnf_and_clauses(res, parse_atom())
     }
     res
   }
@@ -361,14 +367,8 @@ to_massql <- function(
   query_sep = " ||| "
 ) {
   check_tolerance_args(dalton, ppm, intensity_min)
-  if (!is.null(query_sep)) {
-    ok_sep <- is.character(query_sep) &&
-      length(query_sep) == 1L &&
-      !is.na(query_sep) &&
-      nzchar(query_sep)
-    if (!ok_sep) {
-      abort_input("`query_sep` must be NULL or a non-empty character string.")
-    }
+  if (!is.null(query_sep) && !is_non_empty_string(query_sep)) {
+    abort_input("`query_sep` must be NULL or a non-empty character string.")
   }
 
   if (length(query) == 0L) {

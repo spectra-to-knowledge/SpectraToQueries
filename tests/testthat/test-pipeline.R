@@ -117,10 +117,26 @@ testthat::test_that("spectra_to_queries validates inputs and synthetic cases", {
       verbose = TRUE
     )
   )
-  testthat::expect_true(any(grepl("Preprocessing 6 MS2 spectra", msgs)))
-  testthat::expect_true(any(grepl("Harmonizing fragment", msgs)))
-  testthat::expect_true(any(grepl("Selecting candidate ions", msgs)))
-  testthat::expect_true(any(grepl("Searching ion combinations", msgs)))
+  testthat::expect_true(any(grepl(
+    "Preprocessing 6 MS2 spectra",
+    msgs,
+    fixed = TRUE
+  )))
+  testthat::expect_true(any(grepl(
+    "Harmonizing fragment",
+    msgs,
+    fixed = TRUE
+  )))
+  testthat::expect_true(any(grepl(
+    "Selecting candidate ions",
+    msgs,
+    fixed = TRUE
+  )))
+  testthat::expect_true(any(grepl(
+    "Searching ion combinations",
+    msgs,
+    fixed = TRUE
+  )))
 
   tmp_mgf <- tempfile(fileext = ".mgf")
   tmp_empty_tsv <- tempfile(fileext = ".tsv")
@@ -617,7 +633,11 @@ testthat::test_that("load_input_spectra logs verbose messages across modes", {
       "Spectra"
     )
   )
-  testthat::expect_true(any(grepl("No spectra given", msgs_null)))
+  testthat::expect_true(any(grepl(
+    "No spectra given",
+    msgs_null,
+    fixed = TRUE
+  )))
 
   msgs_grp <- testthat::capture_messages(
     testthat::expect_s4_class(
@@ -625,7 +645,11 @@ testthat::test_that("load_input_spectra logs verbose messages across modes", {
       "Spectra"
     )
   )
-  testthat::expect_true(any(grepl("Loading grouped example spectra", msgs_grp)))
+  testthat::expect_true(any(grepl(
+    "Loading grouped example spectra",
+    msgs_grp,
+    fixed = TRUE
+  )))
 
   tmp_mgf <- tempfile(fileext = ".mgf")
   on.exit(unlink(tmp_mgf), add = TRUE)
@@ -647,5 +671,9 @@ testthat::test_that("load_input_spectra logs verbose messages across modes", {
       "Spectra"
     )
   )
-  testthat::expect_true(any(grepl("Loading spectra from file", msgs_file)))
+  testthat::expect_true(any(grepl(
+    "Loading spectra from file",
+    msgs_file,
+    fixed = TRUE
+  )))
 })

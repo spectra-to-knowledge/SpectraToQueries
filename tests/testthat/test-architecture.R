@@ -102,7 +102,8 @@ testthat::test_that("DESCRIPTION Collate and namespace imports stay in sync", {
   if (!file.exists(desc_path)) {
     desc_path <- system.file("DESCRIPTION", package = "SpectraToQueries")
   }
-  testthat::expect_true(nzchar(desc_path) && file.exists(desc_path))
+  testthat::expect_true(nzchar(desc_path))
+  testthat::expect_true(file.exists(desc_path))
   dcf <- read.dcf(desc_path)
 
   parse_pkg_field <- function(val) {

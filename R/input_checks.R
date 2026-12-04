@@ -1,3 +1,10 @@
+#' @title Check whether x is a single non-empty, non-NA character string
+#' @keywords internal
+#' @noRd
+is_non_empty_string <- function(x) {
+  is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+}
+
 #' @title Abort with stq_input_error condition
 #' @keywords internal
 #' @noRd
@@ -72,14 +79,10 @@ validate_stq_inputs <- function(
   mrmr_redundancy_weight = 0.3,
   verbose = FALSE
 ) {
-  is_valid_str <- function(x) {
-    is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
-  }
-
   valid_spectra <- is.null(spectra) ||
     is.data.frame(spectra) ||
     inherits(spectra, "Spectra") ||
-    is_valid_str(spectra)
+    is_non_empty_string(spectra)
   if (!valid_spectra) {
     abort_input(
       paste(
@@ -88,7 +91,7 @@ validate_stq_inputs <- function(
       )
     )
   }
-  if (!is.null(export) && !is_valid_str(export)) {
+  if (!is.null(export) && !is_non_empty_string(export)) {
     abort_input("`export` must be NULL or a non-empty character string.")
   }
 

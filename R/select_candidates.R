@@ -74,6 +74,71 @@ select_hitting_set_ions <- function(cand_recall, neg_mat, ions_max) {
   selected[seq_len(n_sel)]
 }
 
+#' @title Update incremental conjunction MCC cache with a new active vector
+#' @keywords internal
+#' @noRd
+update_conj_cache <- function(
+  cache,
+  ac_vec,
+  k_id,
+  remaining,
+  is_group,
+  neg_mask,
+  pos_mat,
+  neg_mat,
+  n_pos,
+  total_spectra
+) {
+  if (length(remaining) == 0L) {
+    return(invisible(NULL))
+  }
+  ac_pos <- which(ac_vec[is_group])
+  ac_neg <- which(ac_vec[neg_mask])
+  tp_v <- if (length(ac_pos) > 0L) {
+    colSums(pos_mat[ac_pos, remaining, drop = FALSE])
+  } else {
+    numeric(length(remaining))
+  }
+  fp_v <- if (length(ac_neg) > 0L) {
+    colSums(neg_mat[ac_neg, remaining, drop = FALSE])
+  } else {
+    numeric(length(remaining))
+  }
+  mcc_v <- calc_mcc_vec(tp_v, fp_v, n_pos, total_spectra)
+  better <- mcc_v > cache$mcc[remaining]
+  if (any(better)) {
+    idx_b <- remaining[better]
+    cache$mcc[idx_b] <- mcc_v[better]
+    cache$k[idx_b] <- k_id
+  }
+}
+
+#' @title Precompute negative-class phi state for forward mRMR selection
+#' @keywords internal
+#' @noRd
+init_mrmr_phi_state <- function(neg_mat, selected) {
+  neg_n <- nrow(neg_mat)
+  neg_cs <- colSums(neg_mat)
+  p_vec <- neg_cs / neg_n
+  sd_vec <- sqrt(p_vec * (1.0 - p_vec))
+  varying_mask <- neg_cs > 0L & neg_cs < neg_n
+  phi_sum <- rowSums(compute_abs_phi_to_cols(
+    neg_mat = neg_mat,
+    target_idx = selected,
+    neg_cs = neg_cs,
+    p_vec = p_vec,
+    sd_vec = sd_vec,
+    varying_mask = varying_mask
+  ))
+  list(
+    neg_cs = neg_cs,
+    p_vec = p_vec,
+    sd_vec = sd_vec,
+    varying_mask = varying_mask,
+    phi_sum = phi_sum
+  )
+}
+
 #' @title Fill remaining ion slots via forward conjunctive MCC and mRMR
 #' @keywords internal
 #' @noRd
@@ -109,57 +174,29 @@ select_forward_mrmr_ions <- function(
   cache$mcc <- rep(-Inf, n_unique)
   cache$k <- integer(n_unique)
 
-  update_conj_cache <- function(ac_vec, k_id) {
-    if (length(remaining) == 0L) {
-      return(invisible(NULL))
-    }
-    ac_pos <- which(ac_vec[is_group])
-    ac_neg <- which(ac_vec[neg_mask])
-    tp_v <- if (length(ac_pos) > 0L) {
-      colSums(pos_mat[ac_pos, remaining, drop = FALSE])
-    } else {
-      numeric(length(remaining))
-    }
-    fp_v <- if (length(ac_neg) > 0L) {
-      colSums(neg_mat[ac_neg, remaining, drop = FALSE])
-    } else {
-      numeric(length(remaining))
-    }
-    mcc_v <- calc_mcc_vec(tp_v, fp_v, n_pos, total_spectra)
-    better <- mcc_v > cache$mcc[remaining]
-    if (any(better)) {
-      idx_b <- remaining[better]
-      cache$mcc[idx_b] <- mcc_v[better]
-      cache$k[idx_b] <- k_id
-    }
-  }
-
   for (k_id in seq_len(n_active)) {
-    update_conj_cache(active_conjs[[k_id]], k_id)
+    update_conj_cache(
+      cache,
+      active_conjs[[k_id]],
+      k_id,
+      remaining,
+      is_group,
+      neg_mask,
+      pos_mat,
+      neg_mat,
+      n_pos,
+      total_spectra
+    )
   }
 
   use_phi <- mrmr_redundancy_weight > 0 &&
     nrow(neg_mat) > 1L &&
     n_sel < ions_max &&
     length(remaining) > 0L
-  if (use_phi) {
-    neg_n <- nrow(neg_mat)
-    neg_cs <- colSums(neg_mat)
-    p_vec <- neg_cs / neg_n
-    sd_vec <- sqrt(p_vec * (1.0 - p_vec))
-    varying_mask <- neg_cs > 0L & neg_cs < neg_n
-    phi_sum <- rowSums(compute_abs_phi_to_cols(
-      neg_mat = neg_mat,
-      target_idx = selected,
-      neg_cs = neg_cs,
-      p_vec = p_vec,
-      sd_vec = sd_vec,
-      varying_mask = varying_mask
-    ))
-  }
+  phi_st <- if (use_phi) init_mrmr_phi_state(neg_mat, selected) else NULL
 
   while (n_sel < ions_max && length(remaining) > 0L) {
-    redundancy <- if (use_phi) phi_sum[remaining] / n_sel else 0.0
+    redundancy <- if (use_phi) phi_st$phi_sum[remaining] / n_sel else 0.0
     rk <- cache$k[remaining]
     rmcc <- cache$mcc[remaining]
     improved <- rk > 0L & rmcc > active_mccs[pmax(1L, rk)]
@@ -176,14 +213,14 @@ select_forward_mrmr_ions <- function(
     remaining <- remaining[-best_pos]
 
     if (use_phi && n_sel < ions_max && length(remaining) > 0L) {
-      phi_sum <- phi_sum +
+      phi_st$phi_sum <- phi_st$phi_sum +
         compute_abs_phi_to_cols(
           neg_mat = neg_mat,
           target_idx = chosen,
-          neg_cs = neg_cs,
-          p_vec = p_vec,
-          sd_vec = sd_vec,
-          varying_mask = varying_mask
+          neg_cs = phi_st$neg_cs,
+          p_vec = phi_st$p_vec,
+          sd_vec = phi_st$sd_vec,
+          varying_mask = phi_st$varying_mask
         )[, 1L]
     }
 
@@ -191,14 +228,36 @@ select_forward_mrmr_ions <- function(
     n_active <- n_active + 1L
     active_conjs[[n_active]] <- chosen_vec
     active_mccs[n_active] <- cand_mcc[chosen]
-    update_conj_cache(chosen_vec, n_active)
+    update_conj_cache(
+      cache,
+      chosen_vec,
+      n_active,
+      remaining,
+      is_group,
+      neg_mask,
+      pos_mat,
+      neg_mat,
+      n_pos,
+      total_spectra
+    )
 
     if (best_conj_mcc[best_pos] > cand_mcc[chosen]) {
       conj_vec <- active_conjs[[best_conj_k[best_pos]]] & chosen_vec
       n_active <- n_active + 1L
       active_conjs[[n_active]] <- conj_vec
       active_mccs[n_active] <- best_conj_mcc[best_pos]
-      update_conj_cache(conj_vec, n_active)
+      update_conj_cache(
+        cache,
+        conj_vec,
+        n_active,
+        remaining,
+        is_group,
+        neg_mask,
+        pos_mat,
+        neg_mat,
+        n_pos,
+        total_spectra
+      )
     }
   }
   sel_buf[seq_len(n_sel)]
