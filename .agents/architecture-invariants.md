@@ -45,8 +45,9 @@ pass a change.
   appending occurrence suffixes).
 - Normalize `+` to `.` in `SKELETON` labels only with an explicit collision
   warning (`Distinct SKELETON labels collide after '+' to '.' normalization`).
-- `intensity_min` is validated in `[0, 100]` and enforced relative to base peak
-  (`0..100`) during `prepare_query_data()`.
+- `intensity_min` is validated in `[0, 100]` and enforced as `>= intensity_min`
+  relative to each raw spectrum's base peak (`0..100`) during
+  `prepare_query_data()`, matching MassQL `INTENSITYPERCENT=`.
 - Filter to `msLevel == 2L` and non-empty `SKELETON` metadata before computing
   `total_spectra` or MCC denominators. Accept lowercase `skeleton` as fallback
   in `load_input_spectra()`.
