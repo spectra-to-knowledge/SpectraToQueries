@@ -38,8 +38,9 @@ with \code{mz} and \code{intensity} peaks as list columns.
 }
 \details{
 In this dataset, closely related sub-skeletons are merged into broader
-skeleton classes (e.g., \code{corynanthean_1+corynanthean_2+...}) to evaluate
-diagnostic ion queries at a higher structural hierarchy level.
+skeleton classes (e.g., \code{Ajmaline+Apogeissoschizane},
+\code{Quebrachamine+Andranginan+Iboga}) to evaluate diagnostic ion queries at a
+higher structural hierarchy level.
 }
 \examples{
 utils::data(mia_spectra_grouped_df, package = "SpectraToQueries")
