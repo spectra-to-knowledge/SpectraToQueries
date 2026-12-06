@@ -455,6 +455,23 @@ testthat::test_that("normalize_peaks and refine_feature_mzs edge boundaries", {
     decimals = 6L
   )
   testthat::expect_identical(colnames(ref_bnd), c("100.2", "100.650001"))
+
+  # Exact binary-float boundaries at all_mzs[k] - tol and all_mzs[k] + tol
+  sp_nd <- Spectra::Spectra(make_spectra_df("A", list(100.125), list(100.0)))
+  feat_nd <- matrix(
+    c(1, 2),
+    nrow = 1L,
+    ncol = 2L,
+    dimnames = list("A", c("99.875", "100.375"))
+  )
+  ref_nd <- refine_feature_mzs(
+    feat_nd,
+    spectra = sp_nd,
+    dalton = 0.25,
+    ppm = 0,
+    decimals = 4L
+  )
+  testthat::expect_identical(colnames(ref_nd), "100.125")
 })
 
 testthat::test_that("deisotoping guards trailing-peak OOB and edge matrices", {
@@ -535,4 +552,22 @@ testthat::test_that("deisotoping guards trailing-peak OOB and edge matrices", {
   mzs_out <- Spectra::peaksData(sp_prep)[[1L]][, "mz"]
   testthat::expect_identical(length(mzs_out), 3L)
   testthat::expect_false(any(abs(mzs_out - 338.173226858) < 1e-4))
+
+  # Large dalton keeps sentinel gap > tolerance so s2 stays unmerged
+  pad_huge <- pad_deisotope_sentinels(dalton = 1e5, ppm = 0)(pk_one)
+  testthat::expect_true(pad_huge[3L, "mz"] - pad_huge[2L, "mz"] >= 1e5 + 1000)
+  sp_huge_tol <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(100.0),
+    list(100.0),
+    precursorMz = 5e5
+  )) |>
+    Spectra::addProcessing(pad_deisotope_sentinels(dalton = 1e5, ppm = 0)) |>
+    Spectra::deisotopeSpectra(tolerance = 1e5, ppm = 0) |>
+    Spectra::addProcessing(strip_deisotope_sentinels()) |>
+    Spectra::applyProcessing()
+  testthat::expect_identical(
+    unname(Spectra::peaksData(sp_huge_tol)[[1L]][, "mz"]),
+    100.0
+  )
 })

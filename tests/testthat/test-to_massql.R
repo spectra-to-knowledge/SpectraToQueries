@@ -350,6 +350,11 @@ testthat::test_that("MS2PROD TOLERANCEMZ contains the internal match window", {
     to_massql("100_frag", dalton = 0.01, ppm = 30),
     "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.013"
   )
+  # Positive dalton < 1e-12 rounds up to 1e-6 Da, never TOLERANCEMZ=0
+  testthat::expect_identical(
+    to_massql("100_frag", dalton = 1e-13, ppm = 0),
+    "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.000001"
+  )
   set.seed(1L)
   mzs <- round(stats::runif(200L, 50, 2000), 4L)
   tols <- vapply(

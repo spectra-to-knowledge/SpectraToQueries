@@ -49,8 +49,9 @@ pad_deisotope_sentinels <- function(dalton, ppm) {
       1e5,
       (x[nr, 1L] + 1000.0) * (1.0 + ppm / 1e6) + dalton + 1000.0
     )
+    gap <- max(1e5, (s1 + 1000.0) * (ppm / 1e6) + dalton + 1000.0)
     sentinels <- x[c(nr, nr), , drop = FALSE]
-    sentinels[, 1L] <- c(s1, s1 + 1e5)
+    sentinels[, 1L] <- c(s1, s1 + gap)
     sentinels[, 2L] <- c(1.0, 1.0)
     rbind(x, sentinels)
   }

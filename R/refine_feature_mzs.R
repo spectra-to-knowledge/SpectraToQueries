@@ -79,8 +79,9 @@ refine_feature_mzs <- function(
   if (length(all_mzs) > 0L) {
     tolerance_vec <- mz_tolerance(all_mzs, dalton, ppm)
     max_tol <- max(tolerance_vec)
-    left_bounds <- pmax(1L, findInterval(old_colnames - max_tol, all_mzs))
-    right_bounds <- findInterval(old_colnames + max_tol, all_mzs)
+    search_tol <- max_tol + max(abs(all_mzs), 1) * 1e-9 + 1e-9
+    left_bounds <- pmax(1L, findInterval(old_colnames - search_tol, all_mzs))
+    right_bounds <- findInterval(old_colnames + search_tol, all_mzs)
     # Match Spectra::combinePeaksData(weighted = TRUE) w + 1 weights,
     # clamping negative intensities so weights stay >= 1.
     w_all <- pmax(0, all_ints) + 1

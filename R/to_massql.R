@@ -190,8 +190,12 @@ format_massql_tolerance <- function(
     dalton
   } else {
     # Round up to 1e-6 Da so the emitted window contains the match window;
-    # the inner round() absorbs floating-point noise before ceiling().
-    ceiling(round(mz_tolerance(max(mzs), dalton, ppm) * 1e6, 6L)) / 1e6
+    # the inner round() absorbs floating-point noise before ceiling(), and
+    # max(1e-6, ...) keeps tiny positive dalton > 0 from rounding to 0.
+    max(
+      1e-6,
+      ceiling(round(mz_tolerance(max(mzs), dalton, ppm) * 1e6, 6L)) / 1e6
+    )
   }
   paste0(":TOLERANCEMZ=", fmt_num(eff_da), int_mod)
 }
