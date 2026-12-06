@@ -4,10 +4,9 @@
 compute_abs_phi_to_cols <- function(
   neg_mat,
   target_idx,
-  neg_cs = colSums(neg_mat),
-  p_vec = neg_cs / max(1L, nrow(neg_mat)),
-  sd_vec = sqrt(p_vec * (1.0 - p_vec)),
-  varying_mask = neg_cs > 0L & neg_cs < nrow(neg_mat)
+  p_vec = NULL,
+  sd_vec = NULL,
+  varying_mask = NULL
 ) {
   p <- ncol(neg_mat)
   k <- length(target_idx)
@@ -15,6 +14,12 @@ compute_abs_phi_to_cols <- function(
   n <- nrow(neg_mat)
   if (n <= 1L || p == 0L || k == 0L) {
     return(out)
+  }
+  if (is.null(p_vec)) {
+    neg_cs <- colSums(neg_mat)
+    p_vec <- neg_cs / n
+    sd_vec <- sqrt(p_vec * (1.0 - p_vec))
+    varying_mask <- neg_cs > 0L & neg_cs < n
   }
   var_rows <- which(varying_mask)
   if (length(var_rows) == 0L) {
@@ -125,13 +130,11 @@ init_mrmr_phi_state <- function(neg_mat, selected) {
   phi_sum <- rowSums(compute_abs_phi_to_cols(
     neg_mat = neg_mat,
     target_idx = selected,
-    neg_cs = neg_cs,
     p_vec = p_vec,
     sd_vec = sd_vec,
     varying_mask = varying_mask
   ))
   list(
-    neg_cs = neg_cs,
     p_vec = p_vec,
     sd_vec = sd_vec,
     varying_mask = varying_mask,
@@ -217,7 +220,6 @@ select_forward_mrmr_ions <- function(
         compute_abs_phi_to_cols(
           neg_mat = neg_mat,
           target_idx = chosen,
-          neg_cs = phi_st$neg_cs,
           p_vec = phi_st$p_vec,
           sd_vec = phi_st$sd_vec,
           varying_mask = phi_st$varying_mask

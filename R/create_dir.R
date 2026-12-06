@@ -7,9 +7,7 @@
 #'
 #' @return Path to the directory (invisibly)
 #'
-# nolint start: line_length_linter.
-#' @source https://github.com/taxonomicallyinformedannotation/tima/blob/main/R/create_dir.R
-# nolint end
+#' @source Adapted from tima::create_dir.
 #' @keywords internal
 #' @noRd
 create_dir <- function(path) {
