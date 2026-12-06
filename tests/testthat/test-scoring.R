@@ -148,6 +148,16 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     matrix(c(0, 0, 0, 1), nrow = 2L, ncol = 2L)
   )
 
+  # Clamp IEEE-754 phi > 1.0 (e.g., n = 4, k = 1 gives phi = 1 + 2.22e-16)
+  mat_clamp <- cbind(
+    c(TRUE, FALSE, FALSE, FALSE),
+    c(TRUE, FALSE, FALSE, FALSE)
+  )
+  testthat::expect_identical(
+    compute_abs_phi_to_cols(mat_clamp, 1L)[2L, 1L],
+    1.0
+  )
+
   # Redundancy penalty swaps preference from redundant 200_frag to 300_frag:
   # 100_frag has highest single MCC (0.6708, recall = 1); 200_frag has higher
   # MCC than 300_frag (0.5417 vs 0.5164) but |phi| = 0.6547 with 100_frag on
@@ -220,8 +230,13 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
   testthat::expect_identical(sel_no_pen, c("100_frag", "200_frag"))
   testthat::expect_identical(sel_hi_pen, c("100_frag", "300_frag"))
 
-  # Parity check against eager full-matrix stats::cor() oracle across
-  # multi-step selection, constant-negative columns, and 0/1-row neg_mat
+  # Pure-R oracle using independent MCC, suffix, hitting-set, and stats::cor()
+  oracle_mcc <- function(tp, fp, n_pos, n_tot) {
+    fn <- n_pos - tp
+    tn <- n_tot - n_pos - fp
+    d <- sqrt((tp + fp) * (tp + fn) * (tn + fp) * (tn + fn))
+    if (d == 0) 0 else (tp * tn - fp * fn) / d
+  }
   oracle_select_mrmr <- function(
     cand_ions,
     cand_mcc,
@@ -231,7 +246,7 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     ions_max,
     weight
   ) {
-    is_frag <- is_frag_ion(cand_ions)
+    is_frag <- endsWith(cand_ions, "_frag")
     ord <- order(cand_mcc, cand_recall, is_frag, decreasing = TRUE)
     cand_ions <- cand_ions[ord]
     cand_mcc <- cand_mcc[ord]
@@ -254,7 +269,27 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
         phi_m[v, v] <- abs(stats::cor(neg_m[, v, drop = FALSE]))
       }
     }
-    sel <- select_hitting_set_ions(cand_recall, neg_m, ions_max)
+    sel <- 1L
+    diag_pool <- which(cand_recall == 1)
+    if (length(diag_pool) > 0L) {
+      d_first <- diag_pool[1L]
+      if (d_first != 1L && ions_max > 1L) {
+        sel <- c(1L, d_first)
+      }
+      fp_vec <- neg_m[, d_first]
+      rem_d <- setdiff(diag_pool, sel)
+      while (length(rem_d) > 0L && any(fp_vec) && length(sel) < ions_max) {
+        fp_after <- colSums(fp_vec & neg_m[, rem_d, drop = FALSE])
+        mp <- which.min(fp_after)
+        if (fp_after[mp] < sum(fp_vec)) {
+          sel <- c(sel, rem_d[mp])
+          fp_vec <- fp_vec & neg_m[, rem_d[mp]]
+          rem_d <- rem_d[-mp]
+        } else {
+          break
+        }
+      }
+    }
     rem <- setdiff(seq_len(p_n), sel)
     n_pos <- sum(is_group)
     n_tot <- nrow(sub_m)
@@ -262,27 +297,29 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     active_mcc <- cand_mcc[sel]
     while (length(sel) < ions_max && length(rem) > 0L) {
       red <- rowMeans(phi_m[rem, sel, drop = FALSE])
-      best_c <- vapply(
-        rem,
-        function(idx) {
-          c_vec <- sub_m[, idx]
-          best_m <- cand_mcc[idx]
-          for (k in seq_along(active)) {
-            comb <- active[[k]] & c_vec
-            m_val <- calc_mcc_vec(
+      best_c <- cand_mcc[rem]
+      best_k_vec <- integer(length(rem))
+      for (r_i in seq_along(rem)) {
+        c_vec <- sub_m[, rem[r_i]]
+        mccs_k <- vapply(
+          active,
+          function(a) {
+            comb <- a & c_vec
+            oracle_mcc(
               sum(comb[is_group]),
               sum(comb[!is_group]),
               n_pos,
               n_tot
             )
-            if (m_val > active_mcc[k] && m_val > best_m) {
-              best_m <- m_val
-            }
-          }
-          best_m
-        },
-        numeric(1)
-      )
+          },
+          numeric(1L)
+        )
+        bk <- which.max(mccs_k)
+        if (mccs_k[bk] > active_mcc[bk]) {
+          best_c[r_i] <- mccs_k[bk]
+          best_k_vec[r_i] <- bk
+        }
+      }
       bp <- which.max(best_c - weight * red)
       ch <- rem[bp]
       sel <- c(sel, ch)
@@ -290,62 +327,95 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
       active <- c(active, list(sub_m[, ch]))
       active_mcc <- c(active_mcc, cand_mcc[ch])
       if (best_c[bp] > cand_mcc[ch]) {
-        best_k <- which.max(vapply(
-          active[-length(active)],
-          function(a) {
-            comb <- a & sub_m[, ch]
-            calc_mcc_vec(
-              sum(comb[is_group]),
-              sum(comb[!is_group]),
-              n_pos,
-              n_tot
-            )
-          },
-          numeric(1)
-        ))
-        active <- c(active, list(active[[best_k]] & sub_m[, ch]))
+        active <- c(active, list(active[[best_k_vec[bp]]] & sub_m[, ch]))
         active_mcc <- c(active_mcc, best_c[bp])
       }
     }
     cand_ions[sel]
   }
 
-  set.seed(123L)
-  mat_big <- matrix(stats::runif(20L * 9L) < 0.45, nrow = 20L, ncol = 9L)
-  colnames(mat_big) <- sprintf("%d_frag", seq_len(9L) * 100L)
-  grp_big <- c(rep(TRUE, 6L), rep(FALSE, 14L))
-  # Force constant-FALSE and constant-TRUE negative columns
-  mat_big[!grp_big, 7L] <- FALSE
-  mat_big[!grp_big, 8L] <- TRUE
-  mat_big[grp_big, 7L] <- c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
-  mat_big[grp_big, 8L] <- c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE)
-  tp_b <- colSums(mat_big[grp_big, ])
-  fp_b <- colSums(mat_big[!grp_big, ])
-  mcc_b <- calc_mcc_vec(tp_b, fp_b, 6, 20)
-  rec_b <- tp_b / 6
-
-  for (w in c(0, 0.3, 0.5)) {
-    testthat::expect_identical(
-      select_mrmr_ions(
-        colnames(mat_big),
-        mcc_b,
-        rec_b,
-        mat_big,
-        grp_big,
-        ions_max = 4L,
-        mrmr_redundancy_weight = w
-      ),
-      oracle_select_mrmr(
-        colnames(mat_big),
-        mcc_b,
-        rec_b,
-        mat_big,
-        grp_big,
-        ions_max = 4L,
-        weight = w
-      )
+  for (seed in 1:10) {
+    set.seed(seed)
+    mat_big <- matrix(stats::runif(20L * 9L) < 0.45, nrow = 20L, ncol = 9L)
+    colnames(mat_big) <- c(
+      sprintf("%d_frag", seq_len(5L) * 100L),
+      sprintf("%d_nl", seq_len(4L) * 50L)
     )
+    grp_big <- c(rep(TRUE, 6L), rep(FALSE, 14L))
+    # Force constant-FALSE and constant-TRUE negative columns
+    mat_big[!grp_big, 7L] <- FALSE
+    mat_big[!grp_big, 8L] <- TRUE
+    mat_big[grp_big, 7L] <- c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
+    mat_big[grp_big, 8L] <- c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE)
+    tp_b <- colSums(mat_big[grp_big, ])
+    fp_b <- colSums(mat_big[!grp_big, ])
+    mcc_b <- vapply(
+      seq_len(9L),
+      function(j) oracle_mcc(tp_b[j], fp_b[j], 6, 20),
+      numeric(1L)
+    )
+    rec_b <- tp_b / 6
+
+    for (w in c(0, 0.3, 0.5)) {
+      testthat::expect_identical(
+        select_mrmr_ions(
+          colnames(mat_big),
+          mcc_b,
+          rec_b,
+          mat_big,
+          grp_big,
+          ions_max = 4L,
+          mrmr_redundancy_weight = w
+        ),
+        oracle_select_mrmr(
+          colnames(mat_big),
+          mcc_b,
+          rec_b,
+          mat_big,
+          grp_big,
+          ions_max = 4L,
+          weight = w
+        )
+      )
+    }
   }
+
+  # Counterexample where MCC(1&3) > MCC(2&3) yet MCC(1&3) < MCC(1)
+  mat_ce <- matrix(FALSE, nrow = 20L, ncol = 4L)
+  mat_ce[c(1:8, 9), 1L] <- TRUE
+  mat_ce[c(1:4, 10:13), 2L] <- TRUE
+  mat_ce[c(1:6, 9, 14:17), 3L] <- TRUE
+  mat_ce[1:3, 4L] <- TRUE
+  colnames(mat_ce) <- sprintf("%d_frag", 1:4 * 100L)
+  grp_ce <- c(rep(TRUE, 8L), rep(FALSE, 12L))
+  tp_ce <- colSums(mat_ce[grp_ce, ])
+  fp_ce <- colSums(mat_ce[!grp_ce, ])
+  mcc_ce <- vapply(
+    seq_len(4L),
+    function(j) oracle_mcc(tp_ce[j], fp_ce[j], 8, 20),
+    numeric(1L)
+  )
+  rec_ce <- tp_ce / 8
+  testthat::expect_identical(
+    select_mrmr_ions(
+      colnames(mat_ce),
+      mcc_ce,
+      rec_ce,
+      mat_ce,
+      grp_ce,
+      ions_max = 3L,
+      mrmr_redundancy_weight = 0
+    ),
+    oracle_select_mrmr(
+      colnames(mat_ce),
+      mcc_ce,
+      rec_ce,
+      mat_ce,
+      grp_ce,
+      ions_max = 3L,
+      weight = 0
+    )
+  )
 
   # 0-row and 1-row neg_mat parity in select_mrmr_ions
   for (n_neg in c(0L, 1L)) {
@@ -510,7 +580,57 @@ testthat::test_that("extracted pipeline helpers handle boundaries and ties", {
   )
   testthat::expect_identical(
     summary_df$massql,
-    to_massql(c("100_frag & 200_frag", "400_frag"))
+    c(
+      paste0(
+        "QUERY scaninfo(MS2DATA) WHERE ",
+        "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
+        "MS2PROD=200:TOLERANCEMZ=0.016"
+      ),
+      "QUERY scaninfo(MS2DATA) WHERE MS2PROD=400:TOLERANCEMZ=0.022"
+    )
+  )
+})
+
+testthat::test_that("select_hitting_set_ions covers false positives greedily", {
+  neg_4 <- cbind(
+    c(TRUE, TRUE, TRUE, TRUE),
+    c(FALSE, FALSE, TRUE, TRUE),
+    c(TRUE, FALSE, TRUE, FALSE),
+    c(TRUE, FALSE, FALSE, TRUE)
+  )
+  # No 100%-recall ion
+  testthat::expect_identical(
+    select_hitting_set_ions(c(0.8, 0.5, 0.5, 0.5), neg_4, ions_max = 4L),
+    1L
+  )
+  # Single 100%-recall ion at index > 1
+  testthat::expect_identical(
+    select_hitting_set_ions(c(0.8, 1.0, 0.5, 0.5), neg_4, ions_max = 4L),
+    c(1L, 2L)
+  )
+  # Greedy minimum-FP cover stops when no remaining ion reduces FP further
+  # Col 2 leaves neg rows 3,4; Col 3 leaves row 3 (1 FP); Col 4 hits rows 1,3,4
+  # so intersecting with remaining FP still yields 1 FP -> else break.
+  neg_4b <- cbind(
+    c(TRUE, TRUE, TRUE, TRUE),
+    c(FALSE, FALSE, TRUE, TRUE),
+    c(TRUE, FALSE, TRUE, FALSE),
+    c(TRUE, FALSE, TRUE, TRUE)
+  )
+  testthat::expect_identical(
+    select_hitting_set_ions(c(0.8, 1.0, 1.0, 1.0), neg_4b, ions_max = 4L),
+    c(1L, 2L, 3L)
+  )
+  # ions_max = 1L cap prevents adding d_first
+  testthat::expect_identical(
+    select_hitting_set_ions(c(0.8, 1.0, 1.0, 1.0), neg_4, ions_max = 1L),
+    1L
+  )
+  # 0-row neg_mat exits immediately without looping
+  neg_0 <- matrix(logical(0), nrow = 0L, ncol = 3L)
+  testthat::expect_identical(
+    select_hitting_set_ions(c(1.0, 1.0, 1.0), neg_0, ions_max = 3L),
+    1L
   )
 })
 
@@ -543,14 +663,18 @@ testthat::test_that("branch-and-bound selection equals exhaustive search", {
     max_ions <- sample(1:4, 1L)
     skeleton <- sample(c("G1", "G2", "G3"), n_spec, replace = TRUE)
     skeleton[1:2] <- "G1"
-    ions <- sprintf("%d_frag", seq_len(m) * 100L)
+    ions <- ifelse(
+      seq_len(m) %% 2L == 1L,
+      sprintf("%d_frag", seq_len(m) * 100L),
+      sprintf("%d_nl", seq_len(m) * 50L)
+    )
     hits <- stats::setNames(
       lapply(ions, function(i) stats::runif(n_spec) < 0.6),
       ions
     )
     p <- sum(skeleton == "G1")
 
-    best <- c(mcc = -Inf, n_ions = Inf)
+    best <- NULL
     for (k in seq_len(min(m, max_ions))) {
       for (cmb in utils::combn(m, k, simplify = FALSE)) {
         v <- Reduce(`&`, hits[cmb])
@@ -558,11 +682,23 @@ testthat::test_that("branch-and-bound selection equals exhaustive search", {
         if (tp == 0L) {
           next
         }
-        mcc <- round(mcc_oracle(tp, sum(v & skeleton != "G1"), p, n_spec), 4L)
-        if (
-          mcc > best[["mcc"]] || (mcc == best[["mcc"]] && k < best[["n_ions"]])
-        ) {
-          best <- c(mcc = mcc, n_ions = k)
+        fp <- sum(v & skeleton != "G1")
+        mcc_raw <- mcc_oracle(tp, fp, p, n_spec)
+        mcc <- round(mcc_raw, 4L)
+        prec <- tp / (tp + fp)
+        n_frags <- sum(endsWith(ions[cmb], "_frag"))
+        key <- c(mcc, -k, mcc_raw, prec, n_frags)
+        better <- is.null(best)
+        if (!better) {
+          for (idx in seq_along(key)) {
+            if (key[idx] != best$key[idx]) {
+              better <- key[idx] > best$key[idx]
+              break
+            }
+          }
+        }
+        if (better) {
+          best <- list(key = key, ions = ions[cmb], mcc = mcc, n_ions = k)
         }
       }
     }
@@ -583,16 +719,46 @@ testthat::test_that("branch-and-bound selection equals exhaustive search", {
       ppm = 0,
       intensity_min = 0
     )
-    if (is.infinite(best[["mcc"]])) {
+    if (is.null(best)) {
       testthat::expect_identical(nrow(res), 0L)
       next
     }
-    testthat::expect_equal(res$mcc, best[["mcc"]], tolerance = 1e-12)
+    testthat::expect_equal(res$mcc, best$mcc, tolerance = 1e-12)
     testthat::expect_identical(
       length(strsplit(res$combined_ions, " & ", fixed = TRUE)[[1L]]),
-      as.integer(best[["n_ions"]])
+      as.integer(best$n_ions)
+    )
+    res_toks <- strsplit(res$combined_ions, " & ", fixed = TRUE)[[1L]]
+    testthat::expect_identical(
+      sum(endsWith(res_toks, "_frag")),
+      as.integer(best$key[5L])
     )
   }
+
+  # Deterministic 5-key tie-breaker check:
+  # All 4 candidates tie at rounded MCC, n_ions=1, unrounded MCC, precision,
+  # while fragment beats neutral loss on key 5 (n_frags: 1 > 0).
+  hits_tie <- list(
+    "50_nl" = c(TRUE, TRUE, FALSE, FALSE),
+    "100_frag" = c(TRUE, TRUE, FALSE, FALSE)
+  )
+  cands_tie <- prune_combinations_bnb(
+    ions_list = list(G1 = c("50_nl", "100_frag")),
+    skeleton = c("G1", "G1", "G2", "G2"),
+    hits_lookup = hits_tie,
+    max_ions = 2L,
+    decimals = 4L
+  )
+  res_tie <- summarize_best_queries(
+    candidates = cands_tie,
+    skeleton_counts = table(c("G1", "G1", "G2", "G2")),
+    total_spectra = 4L,
+    decimals = 4L,
+    dalton = 0.01,
+    ppm = 0,
+    intensity_min = 0
+  )
+  testthat::expect_identical(res_tie$combined_ions, "100_frag")
 })
 
 testthat::test_that("neutral-loss hits use the tolerance emitted to MassQL", {

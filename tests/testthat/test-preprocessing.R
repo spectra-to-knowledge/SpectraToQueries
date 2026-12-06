@@ -55,8 +55,10 @@ testthat::test_that("filter_matrix and normalize_peaks handle boundaries", {
 
 testthat::test_that("spectra conversion and matrix helpers round-trip", {
   sub_df <- load_miadb_df()[3:12, ]
+  custom_rn <- paste0("custom_", seq_len(nrow(sub_df)))
+  rownames(sub_df) <- custom_rn
   sp <- Spectra::Spectra(sub_df)
-  rownames(sp@backend@spectraData) <- paste0("custom_", seq_along(sp))
+  testthat::expect_identical(rownames(Spectra::spectraData(sp)), custom_rn)
   testthat::expect_s4_class(sp, "Spectra")
   testthat::expect_identical(length(sp), 10L)
 
@@ -166,6 +168,18 @@ testthat::test_that("create_matrix handles empty, fast, sparse, dup m/z", {
     name = c("A", "B")
   )
   testthat::expect_identical(mat_dup_mz["A", "100"], 35.0)
+
+  # Sparse path drops columns whose intensities sum to 0
+  df_sparse_zero <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0), c(100.0, 200.0, 300.0)),
+    list(c(10.0, 0.0), c(20.0, 0.0, 30.0))
+  )
+  mat_sparse_zero <- create_matrix(
+    Spectra::Spectra(df_sparse_zero),
+    name = c("A", "B")
+  )
+  testthat::expect_identical(colnames(mat_sparse_zero), c("100", "300"))
 })
 
 testthat::test_that("harmonize_mzs and refine_feature_mzs respect tolerances", {
