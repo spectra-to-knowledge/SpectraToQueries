@@ -41,8 +41,8 @@ resolved at this precision. Default is \code{4L}.}
 (0 to 100). Candidate discovery normalizes after precursor peak removal
 and keeps peaks \verb{>= intensity_min} (yielding a candidate superset); MCC
 evaluation normalizes to each raw spectrum's base peak and keeps peaks
-\verb{> min(intensity_min, 99)} when \code{intensity_min > 0}, matching MassQL
-\code{INTENSITYPERCENT}. Default is \code{0.0} (all peaks).}
+\verb{>= intensity_min} when \code{intensity_min > 0}, matching MassQL
+\verb{INTENSITYPERCENT=}. Default is \code{0.0} (all peaks).}
 
 \item{ions_max}{Maximal number of ions in a query combination. Default is
 \code{10L}.}
@@ -103,8 +103,8 @@ are removed before base-peak normalization during discovery, discovery
 yields a superset relative to step 2 when \code{intensity_min > 0}.
 \item Evaluates candidate fragment and neutral-loss centroids against the input
 spectra normalized to each raw spectrum's base peak (keeping peaks with
-relative intensity \verb{> min(intensity_min, 99)} when \code{intensity_min > 0}),
-matching MassQL \code{INTENSITYPERCENT}. A neutral loss \code{nl} matches a peak
+relative intensity \verb{>= intensity_min} when \code{intensity_min > 0}),
+matching MassQL \verb{INTENSITYPERCENT=}. A neutral loss \code{nl} matches a peak
 within \code{dalton} (or \code{nl * ppm / 1e6} when \code{dalton == 0}) of
 \code{precursor_mz - nl > 0}, the window of the emitted MassQL \code{MS2NL}
 condition.

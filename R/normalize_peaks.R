@@ -12,7 +12,7 @@ normalize_peaks <- function() {
       if (any(fin)) {
         max_int <- max(x[fin, 2L])
         if (max_int > 0) {
-          x[fin, 2L] <- 100 * x[fin, 2L] / max_int
+          x[fin, 2L] <- 100 * (x[fin, 2L] / max_int)
         }
       }
     }

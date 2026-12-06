@@ -56,18 +56,17 @@ to 1e-6 Da for \code{MS2PROD}, and \code{dalton} for \code{MS2NL};
 
 \code{\link[=spectra_to_queries]{spectra_to_queries()}} computes MCC with the same windows (for \code{MS2NL},
 \code{dalton}, or \code{nl * ppm / 1e6} when \code{dalton == 0}) and filters peaks with
-relative intensity \verb{> min(intensity_min, 99)} when \code{intensity_min > 0}.
-Remaining boundary differences from upstream \code{massql} (2026.3.14):
+relative intensity \verb{>= intensity_min} when \code{intensity_min > 0}, matching
+the emitted \verb{INTENSITYPERCENT=} qualifier. Remaining boundary differences
+from upstream \code{massql} (2026.3.14):
 \itemize{
 \item Both \code{MS2PROD} and \code{MS2NL} use strict open m/z bounds (\code{>} and \code{<}) in
 MassQL where the pipeline uses closed bounds (\code{<=}); consequently,
 \code{TOLERANCEMZ=0} (\code{dalton == 0}, \code{ppm == 0}) matches no peaks in MassQL.
 \item When \code{dalton > 0}, \code{MS2PROD} \code{TOLERANCEMZ} is rounded up to 1e-6 Da
 and \code{OR} groups use the window of their largest m/z.
-\item Upstream \code{massql} evaluates the emitted \verb{INTENSITYPERCENT=} qualifier
-as closed \verb{>= intensity_min} without a 99\% cap (applying strict \code{>}
-capped at 99\% only to \verb{INTENSITYPERCENT>}), and requires strictly
-positive peak intensities when \code{INTENSITYPERCENT} is omitted.
+\item Upstream \code{massql} requires strictly positive peak intensities when
+\code{INTENSITYPERCENT} is omitted.
 }
 
 Expressions are expanded to disjunctive normal form and absorbed

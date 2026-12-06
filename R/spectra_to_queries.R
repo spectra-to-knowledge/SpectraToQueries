@@ -163,8 +163,8 @@ extract_feature_matrix <- function(
 #'    yields a superset relative to step 2 when `intensity_min > 0`.
 #' 2. Evaluates candidate fragment and neutral-loss centroids against the input
 #'    spectra normalized to each raw spectrum's base peak (keeping peaks with
-#'    relative intensity `> min(intensity_min, 99)` when `intensity_min > 0`),
-#'    matching MassQL `INTENSITYPERCENT`. A neutral loss `nl` matches a peak
+#'    relative intensity `>= intensity_min` when `intensity_min > 0`),
+#'    matching MassQL `INTENSITYPERCENT=`. A neutral loss `nl` matches a peak
 #'    within `dalton` (or `nl * ppm / 1e6` when `dalton == 0`) of
 #'    `precursor_mz - nl > 0`, the window of the emitted MassQL `MS2NL`
 #'    condition.
@@ -205,8 +205,8 @@ extract_feature_matrix <- function(
 #'   (0 to 100). Candidate discovery normalizes after precursor peak removal
 #'   and keeps peaks `>= intensity_min` (yielding a candidate superset); MCC
 #'   evaluation normalizes to each raw spectrum's base peak and keeps peaks
-#'   `> min(intensity_min, 99)` when `intensity_min > 0`, matching MassQL
-#'   `INTENSITYPERCENT`. Default is `0.0` (all peaks).
+#'   `>= intensity_min` when `intensity_min > 0`, matching MassQL
+#'   `INTENSITYPERCENT=`. Default is `0.0` (all peaks).
 #' @param ions_max Maximal number of ions in a query combination. Default is
 #'   `10L`.
 #' @param n_skel_min Minimal number of MS2 spectra per skeleton class

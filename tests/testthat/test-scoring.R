@@ -622,28 +622,79 @@ testthat::test_that("intensity filter matches MassQL INTENSITYPERCENT", {
   ))
   testthat::expect_identical(
     prepare_query_data(sp, intensity_min = 50)$mz,
-    list(300.0)
+    list(c(200.0, 300.0))
   )
   testthat::expect_identical(
     prepare_query_data(sp, intensity_min = 25)$mz,
-    list(c(200.0, 300.0))
+    list(c(100.0, 200.0, 300.0))
   )
   testthat::expect_identical(
     prepare_query_data(sp, intensity_min = 100)$mz,
     list(300.0)
   )
 
-  # Raw precursor base peak vs strict > INTENSITYPERCENT boundary (exact 10%)
+  # No 99% cap: 99.5% peak is excluded at intensity_min = 100, kept at 99.5
+  sp_hi <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.0, 200.0)),
+    list(c(99.5, 100.0)),
+    precursorMz = 400.0
+  ))
+  testthat::expect_identical(
+    prepare_query_data(sp_hi, intensity_min = 100)$mz,
+    list(200.0)
+  )
+  testthat::expect_identical(
+    prepare_query_data(sp_hi, intensity_min = 99.5)$mz,
+    list(c(100.0, 200.0))
+  )
+
+  # Raw precursor base peak vs closed >= INTENSITYPERCENT boundary (exact 10%)
   sp_prec <- Spectra::Spectra(make_spectra_df(
     "A",
     list(c(100.0, 150.0, 300.0)),
-    list(c(100.0, 101.0, 1000.0)),
+    list(c(100.0, 99.9, 1000.0)),
     precursorMz = 300.0
   ))
   testthat::expect_identical(
     prepare_query_data(sp_prec, intensity_min = 10)$mz,
-    list(c(150.0, 300.0))
+    list(c(100.0, 300.0))
   )
+
+  # IEEE-754 large intensities do not overflow 100 * int_v before division
+  sp_huge <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.0, 200.0)),
+    list(c(5e306, 1e307)),
+    precursorMz = 400.0
+  ))
+  testthat::expect_identical(
+    prepare_query_data(sp_huge, intensity_min = 100)$mz,
+    list(200.0)
+  )
+  norm_fn <- normalize_peaks()
+  norm_huge <- norm_fn(cbind(mz = c(100.0, 200.0), intensity = c(5e306, 1e307)))
+  testthat::expect_equal(
+    unname(norm_huge[, "intensity"]),
+    c(50.0, 100.0),
+    tolerance = 1e-12
+  )
+
+  # Discovery-superset theorem: removing precursor peaks cannot increase the
+  # base peak, so non-precursor peaks kept by evaluation are also kept by
+  # preprocess_spectra().
+  sp_sup <- Spectra::Spectra(make_spectra_df(
+    "A",
+    list(c(100.0, 150.0, 300.0)),
+    list(c(20.0, 15.0, 100.0)),
+    precursorMz = 300.0
+  ))
+  disc_mzs <- Spectra::mz(
+    preprocess_spectra(sp_sup, dalton = 0.01, ppm = 30, intensity_min = 20)
+  )[[1L]]
+  eval_mzs <- prepare_query_data(sp_sup, intensity_min = 20)$mz[[1L]]
+  eval_non_prec <- eval_mzs[eval_mzs < 300.0 - 0.02]
+  testthat::expect_true(all(eval_non_prec %in% disc_mzs))
 })
 
 testthat::test_that("dedup_binary_cols matches duplicated(..., MARGIN = 2L)", {

@@ -24,8 +24,8 @@
 
 - Spectra without a `TITLE` are no longer dropped during preprocessing.
 - `SKELETON` labels are trimmed of leading/trailing whitespace before grouping.
-- `intensity_min` evaluation matches MassQL `INTENSITYPERCENT`
-  (`> min(intensity_min, 99)`).
+- `intensity_min` evaluation matches MassQL `INTENSITYPERCENT=`
+  (`>= intensity_min`).
 - Rounded candidate fragment and neutral-loss features `<= 0` are dropped before
   evaluation (avoiding `0_nl` / `0_frag` errors at `dalton = 0, ppm = 0` or
   `decimals = 0L`), and feature names avoid scientific notation.
@@ -73,9 +73,9 @@
 
 - `?to_massql` documents the tolerance modifiers, upstream `massql` (2026.3.14)
   boundary behavior (`MS2PROD` and `MS2NL` strict open bounds, `TOLERANCEMZ=0`
-  returning no matches, `INTENSITYPERCENT=` evaluated as closed `>=` without a
-  99% cap vs. `INTENSITYPERCENT>` strict `>` capped at 99%), and `query_sep` /
-  `" ||| "` batch query formatting.
+  returning no matches, strictly positive intensity requirement when
+  `INTENSITYPERCENT` is omitted), and `query_sep` / `" ||| "` batch query
+  formatting.
 - `?spectra_to_queries` states the MCC definition, discovery vs. evaluation
   normalization base, and the meaning of `dalton`, `ppm`, `zero_val`,
   `n_skel_min`, `mrmr_redundancy_weight`, and `verbose`.
