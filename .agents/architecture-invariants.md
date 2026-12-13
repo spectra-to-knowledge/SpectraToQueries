@@ -37,6 +37,18 @@ pass a change.
   optional metadata columns with `x$COL` (such as `TITLE`, `PRECURSOR_MZ`, or
   `skeleton`), because `Spectra` `$` throws an error on missing variables
   instead of returning `NULL`.
+- `preprocess_spectra()` must drop non-finite `mz` (`NA`/`NaN`/`±Inf`) and sort
+  unsorted `mz` via `filter_finite_mz()` before `Spectra::reduceSpectra()` /
+  `Spectra::deisotopeSpectra()`, because both upstream methods crash on
+  non-finite or unsorted `mz` even though `Spectra::Spectra()` accepts them.
+- `preprocess_spectra()` must coerce `TITLE` with `as.character()` and namespace
+  real (`"T:"`) vs `NA` (`"NA:<idx>"`) grouping keys before
+  `Spectra::combineSpectra()` so factor `TITLE` columns do not lose `NA`-titled
+  spectra and synthetic keys cannot collide with literal titles.
+- `create_dir()` must verify directory creation
+  (`dir.create(..., showWarnings = FALSE)`
+  - `dir.exists()`) and fail via `abort_input()` instead of emitting a false
+    creation message.
 
 ## 4. Label Handling and Intensity Filtering
 
