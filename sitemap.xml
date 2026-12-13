@@ -1,39 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
+    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/vignettes/spectra-to-queries.html</loc>
+    <lastmod>2026-12-13T21:42:21.903Z</lastmod>
+  </url>
+  <url>
     <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/CITATION.html</loc>
-    <lastmod>2026-12-10T10:19:20.656Z</lastmod>
+    <lastmod>2026-12-13T21:42:20.058Z</lastmod>
   </url>
   <url>
     <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/LICENSE.html</loc>
-    <lastmod>2026-12-10T10:19:20.589Z</lastmod>
-  </url>
-  <url>
-    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/vignettes/spectra-to-queries.html</loc>
-    <lastmod>2026-12-10T10:19:22.883Z</lastmod>
-  </url>
-  <url>
-    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/man/mia_spectra_grouped_df.html</loc>
-    <lastmod>2026-12-10T10:19:20.788Z</lastmod>
-  </url>
-  <url>
-    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/man/to_massql.html</loc>
-    <lastmod>2026-12-10T10:19:22.088Z</lastmod>
+    <lastmod>2026-12-13T21:42:20.001Z</lastmod>
   </url>
   <url>
     <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/man/spectra_to_queries.html</loc>
-    <lastmod>2026-12-10T10:19:20.862Z</lastmod>
+    <lastmod>2026-12-13T21:42:20.235Z</lastmod>
+  </url>
+  <url>
+    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/man/to_massql.html</loc>
+    <lastmod>2026-12-13T21:42:21.173Z</lastmod>
+  </url>
+  <url>
+    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/man/mia_spectra_grouped_df.html</loc>
+    <lastmod>2026-12-13T21:42:20.173Z</lastmod>
   </url>
   <url>
     <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/man/mia_spectra_df.html</loc>
-    <lastmod>2026-12-10T10:19:20.740Z</lastmod>
-  </url>
-  <url>
-    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/index.html</loc>
-    <lastmod>2026-12-10T10:19:20.610Z</lastmod>
+    <lastmod>2026-12-13T21:42:20.133Z</lastmod>
   </url>
   <url>
     <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/NEWS.html</loc>
-    <lastmod>2026-12-10T10:19:20.580Z</lastmod>
+    <lastmod>2026-12-13T21:42:19.992Z</lastmod>
+  </url>
+  <url>
+    <loc>https://spectra-to-knowledge.github.io/SpectraToQueries/index.html</loc>
+    <lastmod>2026-12-13T21:42:20.019Z</lastmod>
   </url>
 </urlset>
