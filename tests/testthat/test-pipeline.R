@@ -615,6 +615,18 @@ testthat::test_that("pipeline handles non-finite precursorMz and peak values", {
   )
   testthat::expect_identical(sort(res_stq_na$skeleton), c("A", "B"))
   testthat::expect_equal(res_stq_na$mcc, c(1, 1), tolerance = 1e-12)
+
+  res_stq_bad_mz <- spectra_to_queries(
+    make_two_class_df(
+      mz_a = list(c(150.0, NA_real_, 100.0), c(100.0, NaN, 160.0)),
+      int_a = list(c(100.0, 50.0, 80.0), c(70.0, 40.0, 100.0))
+    ),
+    export = NULL,
+    n_skel_min = 2L,
+    n_spec_min = 2L
+  )
+  testthat::expect_identical(sort(res_stq_bad_mz$skeleton), c("A", "B"))
+  testthat::expect_equal(res_stq_bad_mz$mcc, c(1, 1), tolerance = 1e-12)
 })
 
 testthat::test_that("spectra_to_queries is invariant to spectrum order", {

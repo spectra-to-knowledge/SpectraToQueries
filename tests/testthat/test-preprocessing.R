@@ -14,6 +14,18 @@ testthat::test_that("create_dir creates target directories", {
   testthat::expect_no_message(
     testthat::expect_no_warning(create_dir(dir_target))
   )
+
+  blocker <- file.path(tmp_base, "blocker")
+  writeLines("x", blocker)
+  testthat::expect_no_warning(
+    testthat::expect_no_message(
+      testthat::expect_error(
+        create_dir(blocker),
+        regexp = "Failed to create directory",
+        class = "stq_input_error"
+      )
+    )
+  )
 })
 
 testthat::test_that("filter_matrix and normalize_peaks handle boundaries", {
@@ -355,6 +367,39 @@ testthat::test_that("preprocess_spectra keeps NA TITLE and trims labels", {
   testthat::expect_identical(length(out), 3L)
   testthat::expect_setequal(out$SKELETON, c("A", "A", "B"))
 
+  sp_fac <- Spectra::Spectra(make_spectra_df(
+    c("A", "A", "B", "B"),
+    list(c(100.0, 150.0), c(100.0, 160.0), c(200.0, 250.0), c(200.0, 260.0)),
+    TITLE = factor(c("t1", NA, "t1", NA)),
+    precursorMz = rep(300.0, 4L)
+  ))
+  out_fac <- testthat::expect_no_warning(
+    preprocess_spectra(sp_fac, dalton = 0.01, ppm = 30, intensity_min = 0)
+  )
+  testthat::expect_identical(length(out_fac), 3L)
+  testthat::expect_setequal(out_fac$SKELETON, c("A", "A", "B"))
+
+  for (sentinel_title in c("NA:1", "\r1")) {
+    sp_col <- Spectra::Spectra(make_spectra_df(
+      c("A", "A", "B", "B"),
+      list(
+        c(100.0, 150.0),
+        c(100.0, 160.0),
+        c(200.0, 250.0),
+        c(200.0, 260.0)
+      ),
+      TITLE = c(NA, sentinel_title, "dup", "dup"),
+      precursorMz = rep(300.0, 4L)
+    ))
+    out_col <- preprocess_spectra(
+      sp_col,
+      dalton = 0.01,
+      ppm = 30,
+      intensity_min = 0
+    )
+    testthat::expect_identical(length(out_col), 3L)
+  }
+
   testthat::expect_identical(
     normalize_skeleton_labels(c("  A+B ", "\tC\n", NA_character_)),
     c("A.B", "C", NA_character_)
@@ -584,4 +629,78 @@ testthat::test_that("deisotoping guards trailing-peak OOB and edge matrices", {
     unname(Spectra::peaksData(sp_huge_tol)[[1L]][, "mz"]),
     100.0
   )
+})
+
+testthat::test_that("filter_finite_mz and preprocess_spectra clean bad m/z", {
+  fmz_fn <- filter_finite_mz()
+
+  pk_empty <- matrix(
+    numeric(0),
+    nrow = 0L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(fmz_fn(pk_empty), pk_empty)
+
+  pk_clean <- matrix(
+    c(100.0, 200.0, 50.0, 80.0),
+    nrow = 2L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(fmz_fn(pk_clean), pk_clean)
+
+  pk_bad <- matrix(
+    c(
+      200.0,
+      NA_real_,
+      100.0,
+      Inf,
+      -Inf,
+      NaN,
+      80.0,
+      10.0,
+      50.0,
+      20.0,
+      30.0,
+      40.0
+    ),
+    nrow = 6L,
+    ncol = 2L,
+    dimnames = list(NULL, c("mz", "intensity"))
+  )
+  testthat::expect_identical(
+    fmz_fn(pk_bad),
+    matrix(
+      c(100.0, 200.0, 50.0, 80.0),
+      nrow = 2L,
+      ncol = 2L,
+      dimnames = list(NULL, c("mz", "intensity"))
+    )
+  )
+
+  sp_bad <- Spectra::Spectra(make_spectra_df(
+    c("A", "A", "A"),
+    list(
+      c(NA_real_, NaN, -Inf, Inf),
+      c(200.0, NA_real_, 100.0),
+      c(150.0, Inf, 100.0, NaN)
+    ),
+    list(
+      c(50.0, 60.0, 70.0, 80.0),
+      c(80.0, 10.0, 100.0),
+      c(90.0, 50.0, 100.0, 20.0)
+    ),
+    precursorMz = rep(500.0, 3L)
+  ))
+  sp_clean <- preprocess_spectra(
+    sp_bad,
+    dalton = 0.01,
+    ppm = 30,
+    intensity_min = 0
+  )
+  testthat::expect_identical(length(sp_clean), 2L)
+  pks_clean <- Spectra::peaksData(sp_clean)
+  testthat::expect_identical(unname(pks_clean[[1L]][, "mz"]), c(100.0, 200.0))
+  testthat::expect_identical(unname(pks_clean[[2L]][, "mz"]), c(100.0, 150.0))
 })

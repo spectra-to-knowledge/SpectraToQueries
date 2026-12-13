@@ -70,17 +70,40 @@ strip_deisotope_sentinels <- function() {
   }
 }
 
+#' @title Remove non-finite m/z peaks and ensure ascending m/z order
+#' @keywords internal
+#' @noRd
+filter_finite_mz <- function() {
+  function(x, ...) {
+    if (nrow(x) > 0L) {
+      mz <- x[, 1L]
+      fin <- is.finite(mz)
+      if (!all(fin)) {
+        x <- x[fin, , drop = FALSE]
+        mz <- x[, 1L]
+      }
+      if (length(mz) > 1L && is.unsorted(mz)) {
+        x <- x[order(mz), , drop = FALSE]
+      }
+    }
+    x
+  }
+}
+
 #' @title Preprocess spectra (reduce, combine by title, deisotope, normalize)
 #' @keywords internal
 #' @noRd
 preprocess_spectra <- function(spectra_obj, dalton, ppm, intensity_min) {
-  sp <- Spectra::reduceSpectra(spectra_obj, tolerance = dalton, ppm = ppm)
+  sp <- spectra_obj |>
+    Spectra::addProcessing(filter_finite_mz()) |>
+    Spectra::reduceSpectra(tolerance = dalton, ppm = ppm)
   if ("TITLE" %in% Spectra::spectraVariables(sp)) {
-    titles <- sp$TITLE
+    titles <- as.character(sp$TITLE)
     if (anyDuplicated(titles, incomparables = NA) > 0L) {
       # `combineSpectra()` drops spectra whose grouping key is NA
       no_title <- is.na(titles)
-      titles[no_title] <- sprintf("\r%d", which(no_title))
+      titles <- paste0("T:", titles)
+      titles[no_title] <- sprintf("NA:%d", which(no_title))
       sp <- Spectra::combineSpectra(sp, f = titles)
     }
   }

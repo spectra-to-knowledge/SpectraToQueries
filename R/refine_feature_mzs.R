@@ -92,7 +92,7 @@ refine_feature_mzs <- function(
       hi <- right_bounds[i]
       if (hi == lo) {
         if (abs(all_mzs[lo] - old_colnames[i]) <= tolerance_vec[lo]) {
-          new_colnames[i] <- wmz_all[lo] / w_all[lo]
+          new_colnames[i] <- all_mzs[lo]
         }
       } else if (hi > lo) {
         idx <- lo:hi

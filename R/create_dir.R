@@ -12,7 +12,10 @@
 #' @noRd
 create_dir <- function(path) {
   if (!dir.exists(path)) {
-    dir.create(path, recursive = TRUE)
+    created <- dir.create(path, recursive = TRUE, showWarnings = FALSE)
+    if (!isTRUE(created) && !dir.exists(path)) {
+      abort_input(sprintf("Failed to create directory '%s'.", path))
+    }
     message("Directory ", path, " created.")
   }
 
