@@ -1100,4 +1100,42 @@ testthat::test_that("scoring and deduplication handle edge boundaries", {
     total_spectra = 8L
   )
   testthat::expect_true(any(lengths(bnb_3$ions) == 3L))
+
+  # select_forward_mrmr_ions returns early when selected already meets ions_max
+  sub_early <- cbind(sub_1, sub_1)
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = 1:2,
+      cand_mcc = c(0.5, 0.5, 0.2, 0.2),
+      sub_mat = sub_early,
+      neg_mat = sub_early[3:4, , drop = FALSE],
+      is_group = c(TRUE, TRUE, FALSE, FALSE),
+      ions_max = 2L
+    ),
+    1:2
+  )
+
+  # BnB prunes child nodes whose zero-FP upper bound cannot beat best_mcc
+  hits_ub <- list(
+    a = c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE, FALSE),
+    b = c(TRUE, TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE),
+    c = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)
+  )
+  skel_ub <- c(rep("Pos", 4L), rep("Neg", 4L))
+  bnb_ub <- prune_skeleton_bnb(
+    "Pos",
+    c("a", "b", "c"),
+    skel_ub,
+    hits_ub,
+    max_ions = 3L,
+    decimals = 4L,
+    total_spectra = 8L
+  )
+  testthat::expect_false(any(lengths(bnb_ub$ions) == 3L))
+  testthat::expect_true(any(vapply(
+    bnb_ub$ions,
+    identical,
+    logical(1L),
+    c("a", "b")
+  )))
 })

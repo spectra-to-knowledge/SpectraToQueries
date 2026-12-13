@@ -136,6 +136,14 @@ expand_bnb_level <- function(
       decimals
     )
     best_mcc <- max(best_mcc, max(mcc_vec))
+    ub_vec <- if (has_next_level) {
+      round(
+        calc_mcc_vec(tp_vec, 0.0, n_pos, total_spectra),
+        decimals
+      )
+    } else {
+      NULL
+    }
 
     base_idx <- node$idx
     for (r in seq_along(cand_js)) {
@@ -145,7 +153,7 @@ expand_bnb_level <- function(
       lvl_ions[[n_next]] <- cands[idx_new]
       lvl_tp[n_next] <- tp_vec[r]
       lvl_fp[n_next] <- fp_vec[r]
-      if (has_next_level && j < m && fp_vec[r] > 0) {
+      if (has_next_level && j < m && fp_vec[r] > 0 && ub_vec[r] > best_mcc) {
         n_act <- n_act + 1L
         next_active[[n_act]] <- list(
           idx = idx_new,

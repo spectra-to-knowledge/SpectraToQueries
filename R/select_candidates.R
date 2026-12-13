@@ -60,17 +60,17 @@ select_hitting_set_ions <- function(cand_recall, neg_mat, ions_max) {
     n_sel <- n_sel + 1L
     selected[n_sel] <- d_first
   }
-  diag_fp_vec <- neg_mat[, d_first]
+  fp_idx <- which(neg_mat[, d_first])
   rem_diag <- setdiff(diag_pool, selected[seq_len(n_sel)])
 
-  while (length(rem_diag) > 0L && any(diag_fp_vec) && n_sel < ions_max) {
-    fp_after <- colSums(diag_fp_vec & neg_mat[, rem_diag, drop = FALSE])
+  while (length(rem_diag) > 0L && length(fp_idx) > 0L && n_sel < ions_max) {
+    fp_after <- colSums(neg_mat[fp_idx, rem_diag, drop = FALSE])
     min_pos <- which.min(fp_after)
-    if (fp_after[min_pos] < sum(diag_fp_vec)) {
+    if (fp_after[min_pos] < length(fp_idx)) {
       chosen_d <- rem_diag[min_pos]
       n_sel <- n_sel + 1L
       selected[n_sel] <- chosen_d
-      diag_fp_vec <- diag_fp_vec & neg_mat[, chosen_d]
+      fp_idx <- fp_idx[neg_mat[fp_idx, chosen_d]]
       rem_diag <- rem_diag[-min_pos]
     } else {
       break
@@ -94,9 +94,6 @@ update_conj_cache <- function(
   n_pos,
   total_spectra
 ) {
-  if (length(remaining) == 0L) {
-    return(invisible(NULL))
-  }
   ac_pos <- which(ac_vec[is_group])
   ac_neg <- which(ac_vec[neg_mask])
   tp_v <- if (length(ac_pos) > 0L) {
@@ -162,10 +159,13 @@ select_forward_mrmr_ions <- function(
   n_unique <- ncol(sub_mat)
   remaining <- setdiff(seq_len(n_unique), selected)
   n_sel <- length(selected)
-  sel_buf <- integer(max(n_sel, ions_max))
+  if (n_sel >= ions_max || length(remaining) == 0L) {
+    return(selected)
+  }
+  sel_buf <- integer(ions_max)
   sel_buf[seq_len(n_sel)] <- selected
 
-  max_active <- max(n_sel, ions_max) * 2L
+  max_active <- ions_max * 2L
   active_conjs <- vector("list", max_active)
   active_mccs <- numeric(max_active)
   n_active <- n_sel
@@ -192,10 +192,7 @@ select_forward_mrmr_ions <- function(
     )
   }
 
-  use_phi <- mrmr_redundancy_weight > 0 &&
-    nrow(neg_mat) > 1L &&
-    n_sel < ions_max &&
-    length(remaining) > 0L
+  use_phi <- mrmr_redundancy_weight > 0 && nrow(neg_mat) > 1L
   phi_st <- if (use_phi) init_mrmr_phi_state(neg_mat, selected) else NULL
 
   while (n_sel < ions_max && length(remaining) > 0L) {
@@ -215,7 +212,11 @@ select_forward_mrmr_ions <- function(
     sel_buf[n_sel] <- chosen
     remaining <- remaining[-best_pos]
 
-    if (use_phi && n_sel < ions_max && length(remaining) > 0L) {
+    if (n_sel >= ions_max || length(remaining) == 0L) {
+      break
+    }
+
+    if (use_phi) {
       phi_st$phi_sum <- phi_st$phi_sum +
         compute_abs_phi_to_cols(
           neg_mat = neg_mat,
