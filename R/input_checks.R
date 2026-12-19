@@ -138,3 +138,102 @@ normalize_skeleton_labels <- function(x) {
 is_frag_ion <- function(ions) {
   endsWith(ions, "_frag")
 }
+
+#' @title Match a single choice argument against its declared options
+#' @keywords internal
+#' @noRd
+match_choice <- function(x, name, choices) {
+  if (identical(x, choices)) {
+    return(choices[[1L]])
+  }
+  if (!is_non_empty_string(x) || !(x %in% choices)) {
+    abort_input(sprintf(
+      "`%s` must be one of %s.",
+      name,
+      paste0("\"", choices, "\"", collapse = ", ")
+    ))
+  }
+  x
+}
+
+#' @title Check a single non-NA logical flag
+#' @keywords internal
+#' @noRd
+check_flag <- function(x, name) {
+  if (!is.logical(x) || length(x) != 1L || is.na(x)) {
+    abort_input(sprintf("`%s` must be a single non-NA logical value.", name))
+  }
+}
+
+#' @title Validate the extended `spectra_to_queries` arguments
+#' @keywords internal
+#' @noRd
+validate_stq_extensions <- function(
+  class_col,
+  max_clauses,
+  precursor_range,
+  background,
+  validate
+) {
+  if (!is_non_empty_string(class_col)) {
+    abort_input("`class_col` must be a non-empty character string.")
+  }
+  check_num(max_clauses, "max_clauses", lower = 1, whole = TRUE)
+  check_flag(precursor_range, "precursor_range")
+  check_flag(validate, "validate")
+  valid_bg <- is.null(background) ||
+    is.data.frame(background) ||
+    inherits(background, "Spectra") ||
+    is_non_empty_string(background)
+  if (!valid_bg) {
+    abort_input(paste(
+      "`background` must be NULL, a file path, a data.frame,",
+      "or a Spectra object."
+    ))
+  }
+  invisible(TRUE)
+}
+
+#' @title Fill and validate advanced `control` settings
+#' @keywords internal
+#' @noRd
+stq_control <- function(control = list()) {
+  defaults <- list(
+    cv_folds = 5L,
+    n_perm = 99L,
+    n_boot = 200L,
+    seed = 1L,
+    prevalence = 0.01,
+    formula_ppm = 10.0,
+    formula_dalton = 0.002,
+    max_nodes = 1e5,
+    precursor_margin = 0.0,
+    cv_grouping = "structure"
+  )
+  if (!is.list(control) || (length(control) > 0L && is.null(names(control)))) {
+    abort_input("`control` must be a named list.")
+  }
+  unknown <- setdiff(names(control), names(defaults))
+  if (length(unknown) > 0L) {
+    abort_input(sprintf(
+      "Unknown `control` setting(s): %s.",
+      paste0("'", unknown, "'", collapse = ", ")
+    ))
+  }
+  ctl <- utils::modifyList(defaults, control)
+  check_num(ctl$cv_folds, "control$cv_folds", lower = 2, whole = TRUE)
+  check_num(ctl$n_perm, "control$n_perm", lower = 1, whole = TRUE)
+  check_num(ctl$n_boot, "control$n_boot", lower = 1, whole = TRUE)
+  check_num(ctl$seed, "control$seed", whole = TRUE)
+  check_num(ctl$prevalence, "control$prevalence", lower = 0, upper = 1)
+  check_num(ctl$formula_ppm, "control$formula_ppm", lower = 0)
+  check_num(ctl$formula_dalton, "control$formula_dalton", lower = 0)
+  check_num(ctl$max_nodes, "control$max_nodes", lower = 1, whole = TRUE)
+  check_num(ctl$precursor_margin, "control$precursor_margin", lower = 0)
+  ctl$cv_grouping <- match_choice(
+    ctl$cv_grouping,
+    "control$cv_grouping",
+    c("structure", "spectrum")
+  )
+  ctl
+}

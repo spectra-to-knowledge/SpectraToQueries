@@ -19,7 +19,16 @@ spectra_to_queries(
   recall_min = 0,
   zero_val = 0,
   mrmr_redundancy_weight = 0.3,
-  verbose = FALSE
+  verbose = FALSE,
+  class_col = "SKELETON",
+  feature_mode = c("mz", "formula"),
+  search = c("mrmr", "exhaustive"),
+  max_clauses = 1L,
+  precursor_range = FALSE,
+  background = NULL,
+  report = c("basic", "full"),
+  validate = FALSE,
+  control = list()
 )
 }
 \arguments{
@@ -79,11 +88,65 @@ lower grouped mean MCC.}
 
 \item{verbose}{Logical scalar; if \code{TRUE}, prints pipeline progress messages.
 Default is \code{FALSE}.}
+
+\item{class_col}{Name of the spectra variable holding class labels. Default
+is \code{"SKELETON"} (lowercase \code{skeleton} is accepted as a fallback).}
+
+\item{feature_mode}{Candidate discovery mode. \code{"mz"} (default) bins and
+harmonizes observed m/z values. \code{"formula"} annotates every peak with a
+subformula of its precursor ion (derived from an \code{INCHI} or \code{FORMULA}
+variable plus \code{ADDUCT}, and checked against \code{precursorMz}), discards
+unexplained peaks, and uses theoretical fragment and loss masses as
+candidates; spectra without a valid ion formula contribute no candidates
+but are still evaluated. The output then gains a \code{combined_formulas}
+column.}
+
+\item{search}{Combination search. \code{"mrmr"} (default) preselects up to
+\code{ions_max} candidates per class (hitting set + mRMR) before
+Branch-and-Bound. \code{"exhaustive"} searches all filtered candidates with an
+admissible MCC bound, up to \code{ions_max} ions and \code{control$max_nodes} node
+expansions per class (see column \code{search_complete}).}
+
+\item{max_clauses}{Maximal number of conjunctive clauses per class rule.
+With \code{max_clauses > 1}, clauses are added greedily (\code{A | B}) while the
+rounded MCC strictly improves. Default is \code{1L} (pure conjunctions).}
+
+\item{precursor_range}{Logical; if \code{TRUE}, each rule also requires the
+precursor m/z to lie within the class precursor range (widened by the
+m/z tolerance and \code{control$precursor_margin}), emitted as
+\verb{MS2PREC=X AND X=range(min=, max=)}. Default is \code{FALSE}.}
+
+\item{background}{Optional non-target spectra (\code{Spectra}, \code{data.frame}, or
+MGF path) used only as negatives during learning and evaluation, so rules
+avoid matching compounds outside the library. Adds columns \code{bg_n},
+\code{bg_fp}, \code{bg_fpr}, and \code{fdr_at_prevalence} (expected false discovery rate
+at prevalence \code{control$prevalence}) to full reports.}
+
+\item{report}{\code{"basic"} (default) returns \code{skeleton}, \code{mcc},
+\code{combined_ions}, \code{massql}. \code{"full"} adds confusion counts (\code{n_pos}, \code{tp},
+\code{fp}, \code{fn}, \code{tn}), \code{precision}, \code{recall}, and mode-specific columns.}
+
+\item{validate}{Logical; if \code{TRUE} (implies \code{report = "full"}), adds
+out-of-sample and significance estimates: grouped stratified
+cross-validation (\code{cv_mcc}, \code{cv_mcc_sd}, \code{cv_precision}, \code{cv_recall}; the
+whole pipeline is refit on each training split, with spectra of the same
+structure kept in the same fold), a label-permutation null (\code{perm_p}, and
+Benjamini-Hochberg \code{perm_q} across classes; the whole selection is rerun
+per permutation), and bootstrap percentile intervals of the in-sample MCC
+of the selected rule (\code{mcc_ci_lo}, \code{mcc_ci_hi}; they do not account for
+selection). Default is \code{FALSE}.}
+
+\item{control}{Named list of advanced settings: \code{cv_folds} (default \code{5}),
+\code{n_perm} (\code{99}), \code{n_boot} (\code{200}), \code{seed} (\code{1}), \code{prevalence} (\code{0.01}),
+\code{formula_ppm} (\code{10}), \code{formula_dalton} (\code{0.002}), \code{max_nodes} (\code{1e5}),
+\code{precursor_margin} (\code{0}, Da).}
 }
 \value{
 Invisibly returns a \code{data.frame} with columns \code{skeleton}, \code{mcc},
-\code{combined_ions}, and \code{massql}, and writes the TSV table to \code{export} when
-\code{export} is non-\code{NULL}.
+\code{combined_ions}, and \code{massql} (plus the columns described for \code{report},
+\code{feature_mode}, \code{precursor_range}, \code{background}, \code{search}, and
+\code{validate}), and writes the TSV table to \code{export} when \code{export} is
+non-\code{NULL}.
 }
 \description{
 Converts tandem mass spectra into diagnostic fragment (\verb{_frag})

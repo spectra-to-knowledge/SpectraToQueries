@@ -9,7 +9,8 @@ to_massql(
   dalton = 0.01,
   ppm = 30,
   intensity_min = 0,
-  query_sep = " ||| "
+  query_sep = " ||| ",
+  precursor_range = NULL
 )
 }
 \arguments{
@@ -28,6 +29,12 @@ Default is \code{30.0}.}
 from unfactorable disjunctions (default \code{" ||| "}, the GNPS/MassQL batch
 separator), or \code{NULL} to return a \code{list} of character vectors of standalone
 MassQL queries.}
+
+\item{precursor_range}{Optional closed precursor m/z range restricting every
+query, emitted as \verb{MS2PREC=X AND X=range(min=lo, max=hi)}: either a
+numeric vector \code{c(lo, hi)} applied to all queries, or a two-column numeric
+matrix with one row per query (rows containing \code{NA} add no condition).
+Default is \code{NULL} (no precursor condition).}
 }
 \value{
 Character vector of MassQL query strings, or when \code{query_sep = NULL}

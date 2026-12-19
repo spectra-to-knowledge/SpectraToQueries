@@ -63,5 +63,6 @@
 ^renv$
 ^renv\.lock$
 ^tests/testthat/_snaps$
+^tools$
 ^vignettes$
 _\.new\.png$

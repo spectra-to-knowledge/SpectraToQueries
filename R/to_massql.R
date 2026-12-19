@@ -208,7 +208,8 @@ format_massql_conjunction <- function(
   dalton,
   ppm,
   int_mod,
-  extra_clause = NULL
+  extra_clause = NULL,
+  prec_clause = NULL
 ) {
   parsed <- parse_query_ions(ions_vec)
   frag_clauses <- vapply(
@@ -227,7 +228,7 @@ format_massql_conjunction <- function(
     fmt_num(parsed$nls),
     format_massql_tolerance(parsed$nls, dalton, ppm, int_mod, TRUE)
   )
-  clauses <- c(frag_clauses, nl_clauses, extra_clause)
+  clauses <- c(frag_clauses, nl_clauses, extra_clause, prec_clause)
   paste0(
     "QUERY scaninfo(MS2DATA) WHERE ",
     paste(clauses, collapse = " AND ")
@@ -237,7 +238,13 @@ format_massql_conjunction <- function(
 #' @title Factor DNF clauses differing by one same-type ion into OR syntax
 #' @keywords internal
 #' @noRd
-try_factor_single_or_clause <- function(clauses, dalton, ppm, int_mod) {
+try_factor_single_or_clause <- function(
+  clauses,
+  dalton,
+  ppm,
+  int_mod,
+  prec_clause = NULL
+) {
   common_ions <- Reduce(intersect, clauses)
   remaining <- lapply(clauses, setdiff, common_ions)
   if (!all(lengths(remaining) == 1L)) {
@@ -258,7 +265,14 @@ try_factor_single_or_clause <- function(clauses, dalton, ppm, int_mod) {
     paste(fmt_num(vals), collapse = " OR "),
     format_massql_tolerance(vals, dalton, ppm, int_mod, !is_all_frag)
   )
-  format_massql_conjunction(common_ions, dalton, ppm, int_mod, or_clause)
+  format_massql_conjunction(
+    common_ions,
+    dalton,
+    ppm,
+    int_mod,
+    or_clause,
+    prec_clause
+  )
 }
 
 #' @title Translate one ion query expression string into MassQL
@@ -269,17 +283,30 @@ format_massql_single <- function(
   dalton,
   ppm,
   int_mod,
-  query_sep = " ||| "
+  query_sep = " ||| ",
+  prec_clause = NULL
 ) {
   if (is.na(q) || !nzchar(trimws(q))) {
     return(if (is.null(query_sep)) character(0) else "")
   }
   clauses <- parse_massql_dnf(q)
   if (length(clauses) == 1L) {
-    return(format_massql_conjunction(clauses[[1L]], dalton, ppm, int_mod))
+    return(format_massql_conjunction(
+      clauses[[1L]],
+      dalton,
+      ppm,
+      int_mod,
+      prec_clause = prec_clause
+    ))
   }
 
-  factored <- try_factor_single_or_clause(clauses, dalton, ppm, int_mod)
+  factored <- try_factor_single_or_clause(
+    clauses,
+    dalton,
+    ppm,
+    int_mod,
+    prec_clause
+  )
   if (!is.null(factored)) {
     return(factored)
   }
@@ -290,7 +317,8 @@ format_massql_single <- function(
     character(1L),
     dalton = dalton,
     ppm = ppm,
-    int_mod = int_mod
+    int_mod = int_mod,
+    prec_clause = prec_clause
   )
   if (is.null(query_sep)) {
     queries
@@ -350,6 +378,11 @@ format_massql_single <- function(
 #'   Default is `30.0`.
 #' @param intensity_min Minimal relative intensity threshold in percent
 #'   (`INTENSITYPERCENT`). Omitted when `<= 0`. Default is `0.0`.
+#' @param precursor_range Optional closed precursor m/z range restricting every
+#'   query, emitted as `MS2PREC=X AND X=range(min=lo, max=hi)`: either a
+#'   numeric vector `c(lo, hi)` applied to all queries, or a two-column numeric
+#'   matrix with one row per query (rows containing `NA` add no condition).
+#'   Default is `NULL` (no precursor condition).
 #' @param query_sep Separator string used to join independent MassQL queries
 #'   from unfactorable disjunctions (default `" ||| "`, the GNPS/MassQL batch
 #'   separator), or `NULL` to return a `list` of character vectors of standalone
@@ -367,7 +400,8 @@ to_massql <- function(
   dalton = 0.01,
   ppm = 30.0,
   intensity_min = 0.0,
-  query_sep = " ||| "
+  query_sep = " ||| ",
+  precursor_range = NULL
 ) {
   check_tolerance_args(dalton, ppm, intensity_min)
   if (!is.null(query_sep) && !is_non_empty_string(query_sep)) {
@@ -398,26 +432,79 @@ to_massql <- function(
   } else {
     ""
   }
+  prec_clauses <- format_precursor_clauses(precursor_range, length(query))
 
   if (is.null(query_sep)) {
-    return(unname(lapply(
-      query,
+    return(unname(Map(
       format_massql_single,
-      dalton = dalton,
-      ppm = ppm,
-      int_mod = int_mod,
-      query_sep = NULL
+      query,
+      prec_clause = prec_clauses,
+      MoreArgs = list(
+        dalton = dalton,
+        ppm = ppm,
+        int_mod = int_mod,
+        query_sep = NULL
+      )
     )))
   }
 
-  vapply(
-    query,
-    format_massql_single,
-    character(1L),
-    dalton = dalton,
-    ppm = ppm,
-    int_mod = int_mod,
-    query_sep = query_sep,
-    USE.NAMES = FALSE
+  unlist(
+    Map(
+      format_massql_single,
+      query,
+      prec_clause = prec_clauses,
+      MoreArgs = list(
+        dalton = dalton,
+        ppm = ppm,
+        int_mod = int_mod,
+        query_sep = query_sep
+      )
+    ),
+    use.names = FALSE
   )
+}
+
+#' @title Validate precursor ranges and format MassQL precursor conditions
+#' @return List (one element per query) of `NULL` or a condition string.
+#' @keywords internal
+#' @noRd
+format_precursor_clauses <- function(precursor_range, n) {
+  out <- vector("list", n)
+  if (is.null(precursor_range)) {
+    return(out)
+  }
+  rng <- if (is.matrix(precursor_range)) {
+    precursor_range
+  } else {
+    matrix(precursor_range, nrow = 1L)
+  }
+  ok_shape <- is.numeric(rng) &&
+    ncol(rng) == 2L &&
+    (nrow(rng) == 1L || nrow(rng) == n)
+  if (!ok_shape) {
+    abort_input(paste(
+      "`precursor_range` must be NULL, a numeric vector c(lo, hi),",
+      "or a two-column numeric matrix with one row per query."
+    ))
+  }
+  if (nrow(rng) == 1L) {
+    rng <- rng[rep(1L, n), , drop = FALSE]
+  }
+  set <- stats::complete.cases(rng)
+  finite <- is.finite(rng[, 1L]) & is.finite(rng[, 2L])
+  ordered <- rng[, 1L] >= 0 & rng[, 1L] <= rng[, 2L]
+  bad <- set & !(finite & ordered)
+  if (any(bad)) {
+    abort_input(
+      "`precursor_range` values must be finite with 0 <= lo <= hi."
+    )
+  }
+  for (i in which(set)) {
+    out[[i]] <- sprintf(
+      "MS2PREC=X AND X=range(min=%s, max=%s)",
+      fmt_num(rng[i, 1L]),
+      fmt_num(rng[i, 2L])
+    )
+  }
+  out
 }

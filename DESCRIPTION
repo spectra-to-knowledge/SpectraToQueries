@@ -37,12 +37,14 @@ Suggests:
 ByteCompile: TRUE
 Collate:
     'SpectraToQueries-package.R'
+    'annotate_formula.R'
     'create_dir.R'
     'create_matrix.R'
     'data.R'
     'filter_matrix.R'
     'harmonize_mzs.R'
     'input_checks.R'
+    'learn_rules.R'
     'mcc.R'
     'normalize_peaks.R'
     'query_hits.R'
@@ -53,6 +55,7 @@ Collate:
     'spectra_io.R'
     'spectra_to_queries.R'
     'to_massql.R'
+    'validate.R'
 Config/roxygen2/markdown: TRUE
 Config/roxygen2/version: 8.1.1
 Config/testthat/edition: 3
