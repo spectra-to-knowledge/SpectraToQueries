@@ -30,16 +30,19 @@ reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
 - `R/`: Package source (`spectra_to_queries.R`, `to_massql.R`,
   `harmonize_mzs.R`, `refine_feature_mzs.R`, `create_matrix.R`,
   `filter_matrix.R`, `normalize_peaks.R`, `query_hits.R`, `mcc.R`,
-  `select_candidates.R`, `search_combinations.R`, `create_dir.R`,
-  `input_checks.R`, `spectra_df.R`, `spectra_io.R`, `data.R`,
-  `SpectraToQueries-package.R`).
+  `select_candidates.R`, `search_combinations.R`, `learn_rules.R`,
+  `annotate_formula.R`, `validate.R`, `create_dir.R`, `input_checks.R`,
+  `spectra_df.R`, `spectra_io.R`, `data.R`, `SpectraToQueries-package.R`).
 - `tests/testthat/`: `test-architecture.R`, `test-to_massql.R`,
   `test-preprocessing.R`, `test-scoring.R`, `test-pipeline.R`,
-  `test-properties.R`, and `helper-spectra.R`.
+  `test-properties.R`, `test-formula.R`, `test-learn.R`, `test-validation.R`,
+  and `helper-spectra.R`.
 - `data/` & `data-raw/`: `mia_spectra_df.rda`, `mia_spectra_grouped_df.rda`, and
   `data-raw/generate_spectra_data.R` reading `data/source/spectra/*.mgf`.
-- `data/interim/`: Checked-in reference outputs `queries.tsv` and
-  `queries-grouped.tsv`.
+- `data/interim/`: Checked-in reference outputs `queries.tsv`,
+  `queries-grouped.tsv`, `validation.tsv`, and `validation-grouped.tsv`.
+- `tools/massql_parity.py`: Optional check of emitted queries against upstream
+  Python `massql` (excluded from the tarball).
 - `man/`: Public roxygen `.Rd` pages only (5 `.Rd` files) plus
   `man/figures/logo.svg`.
 - `vignettes/`: `spectra-to-queries.qmd` (excluded from tarball via

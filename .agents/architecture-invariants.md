@@ -94,3 +94,29 @@ pass a change.
   non-`NA` `dataOrigin` values with `basename()`.
 - Bundled `mia_spectra_df` and `mia_spectra_grouped_df` must never contain `/`
   or `\` in `dataOrigin` (`test-architecture.R`).
+
+## 7. Validation and Opt-In Extensions
+
+- Default arguments of `spectra_to_queries()` must reproduce
+  `data/interim/queries.tsv` and `queries-grouped.tsv` byte for byte. Every
+  extension (`feature_mode`, `search`, `max_clauses`, `precursor_range`,
+  `background`, `report`, `validate`, `class_col`, `control`) is opt-in.
+- Keep the stages separable: label-free discovery (`discover_candidates()`),
+  scoring (`precompute_ion_hits()`), and learning (`learn_rules()`). Permutation
+  reuses hit vectors because discovery never reads labels; never make discovery
+  label-dependent.
+- Cross-validation refits discovery, scoring, and learning on each training
+  split and must never split a structure group (`structure_groups()`) across
+  folds. Permutations shuffle labels between groups of equal size.
+- All validation randomness runs inside `with_seed(control$seed, ...)`, which
+  restores the caller's `.Random.seed`.
+- Background spectra carry the reserved label `background_label()`. They are
+  negatives only: excluded from candidate discovery and from learned classes.
+  Library labels equal to it raise `stq_input_error`.
+- Rules evaluated by `rule_hits()` (clauses OR-ed, ions AND-ed, optional
+  precursor range) must match the emitted MassQL. Precursor ranges are rounded
+  outward to 1e-4 Da and emitted as `MS2PREC=X AND X=range(min=, max=)`.
+- Formula mode accepts a precursor ion formula only when its theoretical m/z
+  matches `precursorMz` within `control$formula_ppm` + `control$formula_dalton`.
+- Advanced settings go in `control` (validated by `stq_control()`), not new
+  top-level arguments.
