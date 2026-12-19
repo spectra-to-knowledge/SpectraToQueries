@@ -421,6 +421,25 @@ prepare_library_spectra <- function(spectra_obj) {
 #' \doi{10.1016/0005-2795(75)90109-9}; Chicco and Jurman 2020,
 #' \doi{10.1186/s12864-019-6413-7}).
 #'
+#' **Interpreting `mcc`.** The reported `mcc` is an in-sample value: the best
+#' of many candidate combinations, scored on the same spectra used to select
+#' it, with only the other library classes as negatives. With few spectra per
+#' class it is optimistic, and it says nothing about false positives among
+#' compounds outside the library. Use `validate = TRUE` to estimate
+#' out-of-sample performance (`cv_mcc`) and whether a query beats chance
+#' (`perm_p`, `perm_q`), and `background` to measure false positives on
+#' non-target spectra. Cross-validation keeps all spectra of one structure
+#' (InChIKey first block or InChI main layers) in the same fold, so `cv_mcc`
+#' estimates performance on structures absent from the library; `n_structures`
+#' gives the number of distinct structures behind each class.
+#'
+#' **Options.** `feature_mode = "formula"` replaces m/z binning by subformula
+#' annotation, `search = "exhaustive"` removes the heuristic candidate
+#' preselection (at a cost that grows quickly with `ions_max`),
+#' `max_clauses > 1` allows disjunctions of conjunctions, and
+#' `precursor_range = TRUE` adds a precursor m/z window. All are off by
+#' default; outputs with default arguments are unchanged.
+#'
 #' @param spectra A [Spectra::Spectra] object, a portable `data.frame` (such as
 #'   [mia_spectra_df] or [mia_spectra_grouped_df]), or a file path to an MGF
 #'   file. If `NULL`, loads the example [mia_spectra_df] dataset. If the string
@@ -492,8 +511,10 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   `bg_fp`, `bg_fpr`, and `fdr_at_prevalence` (expected false discovery rate
 #'   at prevalence `control$prevalence`) to full reports.
 #' @param report `"basic"` (default) returns `skeleton`, `mcc`,
-#'   `combined_ions`, `massql`. `"full"` adds confusion counts (`n_pos`, `tp`,
-#'   `fp`, `fn`, `tn`), `precision`, `recall`, and mode-specific columns.
+#'   `combined_ions`, `massql`. `"full"` adds the class size `n_pos`, the
+#'   number of distinct structures `n_structures`, confusion counts over all
+#'   scored spectra (`tp`, `fp`, `fn`, `tn`), `precision`, `recall`, and
+#'   mode-specific columns.
 #' @param validate Logical; if `TRUE` (implies `report = "full"`), adds
 #'   out-of-sample and significance estimates: grouped stratified
 #'   cross-validation (`cv_mcc`, `cv_mcc_sd`, `cv_precision`, `cv_recall`; the
@@ -506,7 +527,9 @@ prepare_library_spectra <- function(spectra_obj) {
 #' @param control Named list of advanced settings: `cv_folds` (default `5`),
 #'   `n_perm` (`99`), `n_boot` (`200`), `seed` (`1`), `prevalence` (`0.01`),
 #'   `formula_ppm` (`10`), `formula_dalton` (`0.002`), `max_nodes` (`1e5`),
-#'   `precursor_margin` (`0`, Da).
+#'   `precursor_margin` (`0`, Da), and `cv_grouping` (`"structure"`, or
+#'   `"spectrum"` for replicate-level folds, which are optimistic when a
+#'   structure has several spectra).
 #'
 #' @return Invisibly returns a `data.frame` with columns `skeleton`, `mcc`,
 #'   `combined_ions`, and `massql` (plus the columns described for `report`,

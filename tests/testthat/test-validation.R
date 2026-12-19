@@ -232,7 +232,7 @@ testthat::test_that("cross-validation handles absent rules and background", {
   testthat::expect_equal(res$bg_fpr, rep(0.25, 3L))
   testthat::expect_equal(
     res$fdr_at_prevalence,
-    expected_fdr(rep(0.25, 3L), res$recall, 0.1)
+    0.25 * 0.9 / (0.25 * 0.9 + res$recall * 0.1)
   )
   # With 5 folds and 5 spectra per class, each fold holds one positive and
   # training keeps 4 >= max(2, floor(5 * 4 / 5)) positives.

@@ -1,0 +1,89 @@
+# ADR 0003: Validation and Opt-In Scientific Extensions
+
+## Context
+
+Up to 0.1.0, `spectra_to_queries()` reported one MCC per class: the best of a
+large search (about 2,000 candidate ions on MIADB), scored on the same spectra
+used to choose it. Only the other library classes served as negatives. MIADB has
+321 spectra from 271 structures. Only 21 classes have at least 5 spectra, and
+several of those rest on two or three structures. No out-of-sample estimate,
+null model, or false-positive estimate on non-target compounds was available.
+
+## Decision
+
+- **Staged pipeline.** `spectra_to_queries()` is split into stages:
+  - label-free discovery: `discover_mz_ions()` or `discover_formula_ions()`;
+  - scoring: `precompute_ion_hits()`;
+  - learning: `learn_rules()`.
+
+  Validation can therefore refit or rerun each stage. Default arguments call the
+  0.1.0 functions with the same inputs, so the bundled reference tables stay
+  byte-identical.
+
+- **Cross-validation by structure** (`cross_validate_rules()`):
+  - Spectra are grouped by InChIKey first block, else InChI formula,
+    connectivity and hydrogen layers (stereo ignored), else SMILES.
+  - Groups are dealt into stratified folds.
+  - Discovery, scoring and learning are refit on each training split. The
+    threshold `n_skel_min` is scaled by `(k - 1) / k` (at least 2) so classes
+    near the threshold still learn a rule.
+  - `control$cv_grouping = "spectrum"` gives the optimistic replicate-level
+    estimate for comparison.
+
+- **Permutation null** (`permutation_test_rules()`):
+  - Labels are permuted between structure groups of equal spectrum count. This
+    preserves class sizes and keeps replicates of one structure together.
+  - The full selection is rerun on the label-free hit vectors.
+  - Discovery is not repeated, because it does not use labels.
+  - `perm_p = (1 + #(null >= observed)) / (n_perm + 1)`, then Benjamini-Hochberg
+    across classes.
+
+- **Bootstrap intervals** resample structure groups for the selected rule only.
+  They describe sampling noise of the in-sample MCC and do not account for
+  selection; the documentation says so.
+
+- **Random number isolation.** Validation runs under `with_seed()`, which
+  restores the caller's `.Random.seed` (or its absence).
+
+- **Extensions are opt-in:** `feature_mode`, `search`, `max_clauses`,
+  `precursor_range`, `background`, `report`, `validate`, `class_col`, `control`.
+  Advanced numeric settings live in one validated `control` list instead of more
+  top-level arguments.
+
+- **Formula annotation** reads the structure formula from `FORMULA` or the InChI
+  main layer (with `/q` and `/p`), applies the adduct, and requires the
+  theoretical precursor m/z to match `precursorMz` within
+  `formula_ppm + formula_dalton`. Spectra that fail this check contribute no
+  candidates. On MIADB, 317 of 321 spectra pass, with a median precursor error
+  of 1.5 ppm.
+
+- **Precursor range** is emitted as `MS2PREC=X AND X=range(min=, max=)`. The
+  syntax was checked with the upstream `massql` parser, and range bounds are
+  rounded outward to 1e-4 Da.
+
+- **MassQL parity.** `tools/massql_parity.py` runs the emitted queries with
+  upstream `massql` and compares hit counts with `tp + fp` (21 of 21 for the
+  default MIADB queries).
+
+## Consequences
+
+- Reported in-sample MCC is unchanged. Validated reports show it is optimistic.
+  On raw MIADB, mean MCC is 0.68 in-sample, 0.27 with spectrum-level CV, and
+  about 0.15 with structure-level CV.
+- Exhaustive search finds better in-sample rules than mRMR plus Branch-and-Bound
+  (mean MCC 0.713 vs 0.684 at `ions_max = 3`). It is expensive in validation
+  because every permutation reruns it.
+
+## Alternatives Rejected or Deferred
+
+- **Exported `validate_queries()` / `stq_control()`:** the public API is limited
+  to two exports, so validation is reached through arguments.
+- **Compiled bitset kernel (Rcpp):** would add a runtime dependency. At library
+  sizes of 10^2 to 10^4 spectra, logical `colSums()` is not the bottleneck.
+- **SMILES parsing for formulas:** needs a cheminformatics dependency. InChI and
+  `FORMULA` cover the bundled data and most public libraries.
+- **Peak-pair delta (`X`, `X+delta`) and k-of-n rules:** MassQL offers a single
+  variable `X`, which precursor ranges already use. k-of-n needs a combinatorial
+  DNF expansion. Both are deferred.
+- **Per-spectrum permutation:** it breaks replicate structure and overstates
+  significance when a class consists of a few structures measured several times.

@@ -123,8 +123,10 @@ avoid matching compounds outside the library. Adds columns \code{bg_n},
 at prevalence \code{control$prevalence}) to full reports.}
 
 \item{report}{\code{"basic"} (default) returns \code{skeleton}, \code{mcc},
-\code{combined_ions}, \code{massql}. \code{"full"} adds confusion counts (\code{n_pos}, \code{tp},
-\code{fp}, \code{fn}, \code{tn}), \code{precision}, \code{recall}, and mode-specific columns.}
+\code{combined_ions}, \code{massql}. \code{"full"} adds the class size \code{n_pos}, the
+number of distinct structures \code{n_structures}, confusion counts over all
+scored spectra (\code{tp}, \code{fp}, \code{fn}, \code{tn}), \code{precision}, \code{recall}, and
+mode-specific columns.}
 
 \item{validate}{Logical; if \code{TRUE} (implies \code{report = "full"}), adds
 out-of-sample and significance estimates: grouped stratified
@@ -139,7 +141,9 @@ selection). Default is \code{FALSE}.}
 \item{control}{Named list of advanced settings: \code{cv_folds} (default \code{5}),
 \code{n_perm} (\code{99}), \code{n_boot} (\code{200}), \code{seed} (\code{1}), \code{prevalence} (\code{0.01}),
 \code{formula_ppm} (\code{10}), \code{formula_dalton} (\code{0.002}), \code{max_nodes} (\code{1e5}),
-\code{precursor_margin} (\code{0}, Da).}
+\code{precursor_margin} (\code{0}, Da), and \code{cv_grouping} (\code{"structure"}, or
+\code{"spectrum"} for replicate-level folds, which are optimistic when a
+structure has several spectra).}
 }
 \value{
 Invisibly returns a \code{data.frame} with columns \code{skeleton}, \code{mcc},
@@ -194,6 +198,25 @@ skeleton as the positive class and all other skeletons as negatives:
 and is set to 0 when the denominator is 0 (Matthews 1975,
 \doi{10.1016/0005-2795(75)90109-9}; Chicco and Jurman 2020,
 \doi{10.1186/s12864-019-6413-7}).
+
+\strong{Interpreting \code{mcc}.} The reported \code{mcc} is an in-sample value: the best
+of many candidate combinations, scored on the same spectra used to select
+it, with only the other library classes as negatives. With few spectra per
+class it is optimistic, and it says nothing about false positives among
+compounds outside the library. Use \code{validate = TRUE} to estimate
+out-of-sample performance (\code{cv_mcc}) and whether a query beats chance
+(\code{perm_p}, \code{perm_q}), and \code{background} to measure false positives on
+non-target spectra. Cross-validation keeps all spectra of one structure
+(InChIKey first block or InChI main layers) in the same fold, so \code{cv_mcc}
+estimates performance on structures absent from the library; \code{n_structures}
+gives the number of distinct structures behind each class.
+
+\strong{Options.} \code{feature_mode = "formula"} replaces m/z binning by subformula
+annotation, \code{search = "exhaustive"} removes the heuristic candidate
+preselection (at a cost that grows quickly with \code{ions_max}),
+\code{max_clauses > 1} allows disjunctions of conjunctions, and
+\code{precursor_range = TRUE} adds a precursor m/z window. All are off by
+default; outputs with default arguments are unchanged.
 }
 \examples{
 df <- data.frame(
