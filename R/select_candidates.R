@@ -1,5 +1,19 @@
 bitpack_word_bits <- 32L
 
+#' @title Precompute negative-class column proportions, SDs, and variance mask
+#' @keywords internal
+#' @noRd
+binary_col_stats <- function(neg_mat) {
+  n <- nrow(neg_mat)
+  neg_cs <- colSums(neg_mat)
+  p_vec <- neg_cs / n
+  list(
+    p_vec = p_vec,
+    sd_vec = sqrt(p_vec * (1.0 - p_vec)),
+    varying_mask = neg_cs > 0L & neg_cs < n
+  )
+}
+
 #' @title Compute absolute binary phi correlations against target columns
 #' @keywords internal
 #' @noRd
@@ -18,10 +32,10 @@ compute_abs_phi_to_cols <- function(
     return(out)
   }
   if (is.null(p_vec)) {
-    neg_cs <- colSums(neg_mat)
-    p_vec <- neg_cs / n
-    sd_vec <- sqrt(p_vec * (1.0 - p_vec))
-    varying_mask <- neg_cs > 0L & neg_cs < n
+    stats <- binary_col_stats(neg_mat)
+    p_vec <- stats$p_vec
+    sd_vec <- stats$sd_vec
+    varying_mask <- stats$varying_mask
   }
   var_rows <- which(varying_mask)
   if (length(var_rows) == 0L) {
@@ -122,22 +136,18 @@ update_conj_cache <- function(
 #' @keywords internal
 #' @noRd
 init_mrmr_phi_state <- function(neg_mat, selected) {
-  neg_n <- nrow(neg_mat)
-  neg_cs <- colSums(neg_mat)
-  p_vec <- neg_cs / neg_n
-  sd_vec <- sqrt(p_vec * (1.0 - p_vec))
-  varying_mask <- neg_cs > 0L & neg_cs < neg_n
+  stats <- binary_col_stats(neg_mat)
   phi_sum <- rowSums(compute_abs_phi_to_cols(
     neg_mat = neg_mat,
     target_idx = selected,
-    p_vec = p_vec,
-    sd_vec = sd_vec,
-    varying_mask = varying_mask
+    p_vec = stats$p_vec,
+    sd_vec = stats$sd_vec,
+    varying_mask = stats$varying_mask
   ))
   list(
-    p_vec = p_vec,
-    sd_vec = sd_vec,
-    varying_mask = varying_mask,
+    p_vec = stats$p_vec,
+    sd_vec = stats$sd_vec,
+    varying_mask = stats$varying_mask,
     phi_sum = phi_sum
   )
 }
@@ -356,11 +366,7 @@ select_mrmr_ions <- function(
   }
 
   is_frag <- is_frag_ion(cand_ions)
-  ion_prefix <- substr(
-    cand_ions,
-    1L,
-    nchar(cand_ions) - ifelse(is_frag, 5L, 3L)
-  )
+  ion_prefix <- strip_ion_suffix(cand_ions, is_frag)
   ion_num <- suppressWarnings(as.numeric(ion_prefix))
   ord <- order(-cand_mcc, -cand_recall, !is_frag, ion_num, cand_ions)
   cand_ions <- cand_ions[ord]

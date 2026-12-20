@@ -1,7 +1,7 @@
 ---
 format:
-  gfm: default
-  html: default
+  gfm:
+    default-image-extension: ""
 bibliography: grateful-refs.bib
 ---
 
@@ -96,7 +96,9 @@ SpectraToQueries::spectra_to_queries(
   recall_min = 0.0,
   zero_val = 0.0,
   mrmr_redundancy_weight = 0.3,
-  verbose = FALSE
+  verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL
 )
 ```
 
@@ -107,6 +109,8 @@ qualifying skeleton class:
 
 - `skeleton`: chemical class identifier.
 - `mcc`: Matthews Correlation Coefficient on the input MS2 library.
+- `cv_mcc`: optional pooled out-of-fold MCC when `cv_folds` is supplied
+  (deterministic, stratified, and grouped by `cv_group` if given).
 - `combined_ions`: conjunction (`&`) of fragments (`_frag`, m/z) and neutral
   losses (`_nl`, Da).
 - `massql`: executable

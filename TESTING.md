@@ -16,15 +16,18 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
   distribution/absorption, `query_sep` / `" ||| "` formatting, tolerance
   modifiers, and MassQL grammar validity.
 - `tests/testthat/test-preprocessing.R`: Directory creation, `normalize_peaks`,
-  `spectra_to_df`, `create_matrix`, `filter_matrix`, `harmonize_mzs`,
-  `refine_feature_mzs`, and `preprocess_spectra`.
+  `spectra_to_df`, `create_matrix`, `filter_matrix`, `compute_consensus_peaks`,
+  `harmonize_mzs`, `refine_feature_mzs`, `pad_deisotope_sentinels`,
+  `filter_finite_mz`, and `preprocess_spectra`.
 - `tests/testthat/test-scoring.R`: `parse_query_ions`, `prepare_query_data`,
-  `precompute_ion_hits`, `calc_mcc_vec`, `compute_abs_phi_to_cols`, candidate
-  selection (`mrmr_redundancy_weight`), Branch-and-Bound search, and query
-  summary.
+  `precompute_ion_hits`, `calc_mcc_vec`, `compute_abs_phi_to_cols`,
+  `dedup_binary_cols`, candidate selection (`mrmr_redundancy_weight`),
+  Branch-and-Bound search, and query summary.
 - `tests/testthat/test-pipeline.R`: End-to-end `spectra_to_queries()` execution,
-  input validation, `MsBackendDataFrame` and MGF I/O, `NA` `TITLE` and
-  `SKELETON` whitespace handling, and non-finite peak/precursor edge cases.
+  `discover_skeleton_queries`, `assign_grouped_folds`, `compute_cv_mcc`
+  (`cv_folds`/`cv_group`), input validation, `MsBackendDataFrame` and MGF I/O,
+  `NA` `TITLE` and `SKELETON` whitespace handling, and non-finite peak/precursor
+  edge cases.
 - `tests/testthat/test-properties.R`: Embedded MIADB golden-table checks, closed
   tolerance boundary tests, round-trip/idempotence/permutation/ monotonicity
   property tests, and parser/scoring error-path tests.

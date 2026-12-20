@@ -144,6 +144,13 @@
           "familyName": "Rutz",
           "email": "adafede@gmail.com",
           "@id": "https://orcid.org/0000-0003-0443-9902"
+        },
+        {
+          "@type": "Person",
+          "givenName": "Sarah",
+          "familyName": "Szwarc",
+          "email": "sarah.szwarc@universite-paris-saclay.fr",
+          "@id": "https://orcid.org/0000-0001-6369-5522"
         }
       ],
       "name": "SpectraToQueries: Spectra to Queries",

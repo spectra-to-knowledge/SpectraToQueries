@@ -2,7 +2,7 @@
 # CITATION.cff file created with {cffr} R package
 # See also: https://docs.ropensci.org/cffr/
 # ------------------------------------------------
- 
+
 cff-version: 1.2.0
 message: 'To cite package "SpectraToQueries" in publications use:'
 type: software
@@ -155,8 +155,7 @@ references:
     website: https://ror.org/05qewa988
     address: Vienna, Austria
   year: '2026'
-  doi: 10.32614/R.manuals
-  version: '>= 4.5.0'
+  doi: 10.32614/R.manuals  version: '>= 4.5.0'
 - type: software
   title: 'MsBackendMgf: Mass Spectrometry Data Backend for Mascot Generic Format (mgf)
     Files'
@@ -213,8 +212,7 @@ references:
     website: https://ror.org/05qewa988
     address: Vienna, Austria
   year: '2026'
-  doi: 10.32614/R.manuals
-- type: software
+  doi: 10.32614/R.manuals- type: software
   title: 'knitr: A General-Purpose Package for Dynamic Report Generation in R'
   notes: Suggests
   url: https://yihui.org/knitr/
@@ -265,4 +263,3 @@ references:
     address: Vienna, Austria
   year: '2026'
   doi: 10.32614/R.manuals
-

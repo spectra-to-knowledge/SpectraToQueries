@@ -1,4 +1,5 @@
 default_mrmr_redundancy_weight <- 0.3
+consensus_weight_offset <- 1.0
 search_pad_rel_eps <- 1e-9
 search_pad_abs_eps <- 1e-9
 
@@ -174,4 +175,11 @@ normalize_skeleton_labels <- function(x) {
 #' @noRd
 is_frag_ion <- function(ions) {
   endsWith(ions, "_frag")
+}
+
+#' @title Strip '_frag' or '_nl' suffix from ion tokens
+#' @keywords internal
+#' @noRd
+strip_ion_suffix <- function(ions, is_frag = is_frag_ion(ions)) {
+  substr(ions, 1L, nchar(ions) - ifelse(is_frag, 5L, 3L))
 }

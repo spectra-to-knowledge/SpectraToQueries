@@ -131,8 +131,8 @@ MCC selection with negative-class \code{phi} correlation penalty weighted by
 optimistic zero-FP upper bound cannot reach the current best MCC.
 \item Returns, per skeleton, the conjunction with the highest MCC (rounded to
 \code{decimals}); ties go to fewer ions, then higher unrounded MCC, higher
-precision, and more fragments. It is translated to MassQL via
-\code{\link[=to_massql]{to_massql()}}.
+precision, more fragments, and finally canonical ion order. It is
+translated to MassQL via \code{\link[=to_massql]{to_massql()}}.
 }
 
 MCC is computed over all MS2 spectra with a non-empty \code{SKELETON}, with the

@@ -50,6 +50,12 @@ jobs:
 
           # Create your CITATION.cff file
           cff_write(keys = mykeys)
+          lines <- readLines("CITATION.cff", warn = FALSE)
+          lines <- sub("[[:space:]]+$", "", lines)
+          while (length(lines) > 0L && !nzchar(lines[length(lines)])) {
+            lines <- lines[-length(lines)]
+          }
+          writeLines(lines, "CITATION.cff", sep = "\n")
 
         shell: Rscript {0}
 
