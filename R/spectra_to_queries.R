@@ -483,9 +483,10 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   whole pipeline is refit on each training split, with folds assigned as
 #'   for `cv_folds` and grouped as described for `cv_group`), a
 #'   label-permutation null (`perm_p`, and Benjamini-Hochberg `perm_q` across
-#'   classes; the whole selection is rerun per permutation), and bootstrap percentile intervals of the in-sample MCC
-#'   of the selected rule (`mcc_ci_lo`, `mcc_ci_hi`; they do not account for
-#'   selection). Default is `FALSE`.
+#'   classes; the whole selection is rerun per permutation), and bootstrap
+#'   percentile intervals of the in-sample MCC of the selected rule
+#'   (`mcc_ci_lo`, `mcc_ci_hi`; they do not account for selection). Default is
+#'   `FALSE`.
 #' @param control Named list of advanced settings: `cv_folds` (default `5`,
 #'   used by `validate` when the `cv_folds` argument is `NULL`),
 #'   `n_perm` (`99`), `n_boot` (`200`), `seed` (`1`), `prevalence` (`0.01`),

@@ -155,9 +155,10 @@ cross-validation (\code{cv_mcc}, \code{cv_mcc_sd}, \code{cv_precision}, \code{cv
 whole pipeline is refit on each training split, with folds assigned as
 for \code{cv_folds} and grouped as described for \code{cv_group}), a
 label-permutation null (\code{perm_p}, and Benjamini-Hochberg \code{perm_q} across
-classes; the whole selection is rerun per permutation), and bootstrap percentile intervals of the in-sample MCC
-of the selected rule (\code{mcc_ci_lo}, \code{mcc_ci_hi}; they do not account for
-selection). Default is \code{FALSE}.}
+classes; the whole selection is rerun per permutation), and bootstrap
+percentile intervals of the in-sample MCC of the selected rule
+(\code{mcc_ci_lo}, \code{mcc_ci_hi}; they do not account for selection). Default is
+\code{FALSE}.}
 
 \item{control}{Named list of advanced settings: \code{cv_folds} (default \code{5},
 used by \code{validate} when the \code{cv_folds} argument is \code{NULL}),
