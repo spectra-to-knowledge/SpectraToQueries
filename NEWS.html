@@ -237,6 +237,7 @@ ul.task-list li input[type="checkbox"] {
 <section id="new-features" class="level2">
 <h2 class="anchored" data-anchor-id="new-features">New features</h2>
 <ul>
+<li><code>spectra_to_queries()</code> now exposes <code>cv_folds = NULL</code> and <code>cv_group = NULL</code> to report deterministic, zero-RNG stratified (and optionally grouped) pooled out-of-fold <code>cv_mcc</code>.</li>
 <li><code>spectra_to_queries()</code> now exposes <code>mrmr_redundancy_weight = 0.3</code> to configure or disable (<code>0</code>) the negative-class <code>phi</code> correlation redundancy penalty during candidate selection, and <code>verbose = FALSE</code> to opt into progress messages.</li>
 <li><code>to_massql()</code> now defaults to <code>query_sep = " ||| "</code> (the GNPS/MassQL batch query separator) when joining unfactorable disjunctive clauses, and supports <code>query_sep = NULL</code> to return a <code>list</code> of standalone MassQL query vectors.</li>
 </ul>
@@ -259,6 +260,11 @@ ul.task-list li input[type="checkbox"] {
 <li><code>to_massql()</code> raises <code>stq_input_error</code> on malformed or non-positive ion tokens instead of dropping them.</li>
 <li><code>MS2PROD</code> <code>TOLERANCEMZ</code> values are rounded up to 1e-6 Da so the emitted window contains the window used to compute MCC (bundled reference queries: 20 tolerances +1e-6 Da; MCC and ion combinations unchanged).</li>
 <li><code>decimals</code>, <code>ions_max</code>, <code>n_skel_min</code>, and <code>n_spec_min</code> must be whole numbers.</li>
+<li><code>preprocess_spectra()</code> scopes <code>TITLE</code> merging to <code>(SKELETON, TITLE)</code> and isolates blank/<code>NA</code> titles so distinct skeletons cannot merge silently.</li>
+<li><code>compute_consensus_peaks()</code> replaces single-linkage chaining with a deterministic, permutation-invariant, bounded-diameter centroid clustering algorithm.</li>
+<li><code>select_forward_mrmr_ions()</code> filters strictly improving conjunctions before selecting the best candidate so non-improving ions cannot shadow improving partners.</li>
+<li><code>summarize_best_queries()</code> breaks exact ties in a deterministic order by fewer ions, higher unrounded MCC, higher precision, more fragments, and canonical ion order.</li>
+<li><code>calc_mcc_vec()</code> guards against intermediate floating-point overflow.</li>
 <li><code>preprocess_spectra()</code> now pads deisotoping with unreachable high-m/z sentinels to avoid non-deterministic trailing-peak deisotoping failures caused by an upstream <code>MsCoreUtils</code> boundary read.</li>
 </ul>
 </section>
@@ -268,7 +274,7 @@ ul.task-list li input[type="checkbox"] {
 <li>Vectorized incremental mRMR scoring and <code>rowsum()</code> group counting in candidate selection.</li>
 <li>Indexed fragment and neutral-loss peak matching with <code>findInterval()</code> in <code>precompute_ion_hits()</code>.</li>
 <li>Vectorized Branch-and-Bound child expansion (<code>prune_skeleton_bnb()</code>) using logical matrices and active row indices, halving memory allocations.</li>
-<li>Eliminated redundant <code>Spectra::applyProcessing()</code> materialization and duplicate <code>Spectra::peaksData()</code> calls in <code>harmonize_mzs()</code> and <code>build_feature_matrix()</code>.</li>
+<li>Eliminated redundant <code>Spectra::applyProcessing()</code> materialization and duplicate <code>Spectra::peaksData()</code> calls in <code>harmonize_mzs()</code> and <code>extract_feature_matrix()</code>.</li>
 <li>Sorted disjunctive normal form clauses once by ascending length in <code>drop_superset_clauses()</code> to skip impossible superset checks.</li>
 <li>Replaced <code>duplicated(..., MARGIN = 2L)</code> in <code>select_mrmr_ions()</code> with <code>dedup_binary_cols()</code> using <code>colSums()</code> bucketing and 32-row <code>packBits()</code> refinement.</li>
 <li>Replaced the double dense transpose in <code>refine_feature_mzs()</code> with sparse nonzero column collapsing (<code>collapse_feature_cols()</code>).</li>

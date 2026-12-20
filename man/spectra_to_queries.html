@@ -447,7 +447,7 @@ Optional non-empty character string naming a metadata column in <code>spectra</c
 <p>Prunes the power set of ion combinations via Branch-and-Bound when the optimistic zero-FP upper bound cannot reach the current best MCC.</p>
 </li>
 <li>
-<p>Returns, per skeleton, the conjunction with the highest MCC (rounded to <code>decimals</code>); ties go to fewer ions, then higher unrounded MCC, higher precision, and more fragments. It is translated to MassQL via <code>to_massql()</code>.</p>
+<p>Returns, per skeleton, the conjunction with the highest MCC (rounded to <code>decimals</code>); ties go to fewer ions, then higher unrounded MCC, higher precision, more fragments, and finally canonical ion order. It is translated to MassQL via <code>to_massql()</code>.</p>
 </li>
 </ol>
 <p>MCC is computed over all MS2 spectra with a non-empty <code>SKELETON</code>, with the skeleton as the positive class and all other skeletons as negatives:</p>
