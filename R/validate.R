@@ -71,36 +71,98 @@ structure_groups <- function(spectra_obj) {
   match(key, unique(key))
 }
 
-#' @title Assign structure groups to stratified cross-validation folds
-#' @description Each group takes its most frequent label; within each label,
-#'   groups are shuffled and dealt round-robin starting from the currently
-#'   smallest fold, so every class is spread across folds and no structure is
-#'   split.
-#' @return Integer fold id per spectrum.
+#' @title Number of training spectra a class needs inside one CV fold
+#' @description Scales `n_skel_min` by the training share `(k - 1) / k`, so a
+#'   class that qualifies on the full library still qualifies on most
+#'   training folds (at least 2 spectra).
 #' @keywords internal
 #' @noRd
-assign_group_folds <- function(groups, labels, k) {
-  grp_ids <- unique(groups)
-  grp_label <- vapply(
-    grp_ids,
-    function(g) {
-      tab <- table(labels[groups == g])
-      names(tab)[which.max(tab)]
-    },
-    character(1L)
-  )
-  grp_size <- tabulate(match(groups, grp_ids), length(grp_ids))
-  fold_of_group <- integer(length(grp_ids))
-  fold_load <- numeric(k)
-  for (lab in sort(unique(grp_label), method = "radix")) {
-    idx <- which(grp_label == lab)
-    idx <- idx[sample.int(length(idx))]
-    start <- order(fold_load, sample.int(k))[1L]
-    folds <- ((start - 1L + seq_along(idx) - 1L) %% k) + 1L
-    fold_of_group[idx] <- folds
-    fold_load <- fold_load + tabulate(rep(folds, grp_size[idx]), k)
+cv_train_n_skel_min <- function(n_skel_min, k) {
+  as.integer(max(2L, floor(n_skel_min * (k - 1L) / k)))
+}
+
+#' @title Effective number of cross-validation folds
+#' @keywords internal
+#' @noRd
+cv_fold_count <- function(p) {
+  as.integer(p$cv_folds %||% p$control$cv_folds)
+}
+
+#' @title Grouping vector for cross-validation folds
+#' @description The `cv_group` column when given; otherwise, under
+#'   `validate = TRUE`, inferred structure groups (unless
+#'   `control$cv_grouping = "spectrum"`); otherwise `NULL` (no grouping).
+#' @keywords internal
+#' @noRd
+cv_groups <- function(lib, fit, p) {
+  if (!is.null(p$cv_group)) {
+    return(Spectra::spectraData(lib)[[p$cv_group]])
   }
-  fold_of_group[match(groups, grp_ids)]
+  if (!isTRUE(p$validate) || identical(p$control$cv_grouping, "spectrum")) {
+    return(NULL)
+  }
+  fit$groups
+}
+
+#' @title Resampling groups (permutation, bootstrap) from CV groups
+#' @description Missing or empty group values become singletons; `NULL`
+#'   groups mean one group per spectrum.
+#' @keywords internal
+#' @noRd
+resampling_groups <- function(groups, n) {
+  if (is.null(groups)) {
+    return(seq_len(n))
+  }
+  g <- trimws(as.character(groups))
+  miss <- is.na(g) | !nzchar(g)
+  g <- paste0("G:", g)
+  g[miss] <- sprintf("S:%d", which(miss))
+  match(g, unique(g))
+}
+
+#' @title Whether rule options are the package defaults
+#' @keywords internal
+#' @noRd
+uses_default_rules <- function(p) {
+  identical(p$feature_mode, "mz") &&
+    identical(p$search, "mrmr") &&
+    p$max_clauses == 1L &&
+    !isTRUE(p$precursor_range) &&
+    !isTRUE(p$has_background)
+}
+
+#' @title Check cross-validation settings against the loaded library
+#' @keywords internal
+#' @noRd
+check_cv_settings <- function(lib, cv_folds, cv_group, validate) {
+  if (
+    !is.null(cv_group) &&
+      (!is.null(cv_folds) || isTRUE(validate)) &&
+      !(cv_group %in% Spectra::spectraVariables(lib))
+  ) {
+    abort_input(sprintf(
+      "`cv_group` column '%s' not found in `spectra` metadata.",
+      cv_group
+    ))
+  }
+  if (
+    !is.null(cv_folds) &&
+      length(lib) > 0L &&
+      length(lib) < as.integer(cv_folds)
+  ) {
+    abort_input("`cv_folds` cannot exceed the number of MS2 spectra.")
+  }
+  invisible(TRUE)
+}
+
+#' @title Append the plain `cv_folds` column to a report
+#' @keywords internal
+#' @noRd
+add_cv_column <- function(tab, p, cv_mcc) {
+  if (!isTRUE(p$validate) && !is.null(p$cv_folds)) {
+    tab$cv_mcc <- cv_mcc %||% numeric(nrow(tab))
+  }
+  tab
 }
 
 #' @title Subset plain query data by index
@@ -117,23 +179,24 @@ subset_query_data <- function(qd, idx) {
 #' @title Grouped stratified cross-validation of the whole pipeline
 #' @description Refits discovery, scoring and rule learning on each training
 #'   split (with `n_skel_min` scaled by `(k - 1) / k`, at least 2) and scores
-#'   each class rule on the held-out split. Background spectra are split into
-#'   folds at random.
+#'   each class rule on the held-out split. Folds come from
+#'   `assign_grouped_folds()`; background spectra are dealt to folds
+#'   round-robin, so cross-validation uses no random numbers.
 #' @return `data.frame` with `skeleton`, `cv_mcc`, `cv_mcc_sd`,
 #'   `cv_precision`, `cv_recall`.
 #' @keywords internal
 #' @noRd
 cross_validate_rules <- function(lib, bg, fit, p, groups) {
-  k <- as.integer(p$control$cv_folds)
+  k <- cv_fold_count(p)
   classes <- fit$rules$skeleton
   n_lib <- length(lib)
   lib_labels <- fit$qd$skeleton[seq_len(n_lib)]
-  folds <- assign_group_folds(groups, lib_labels, k)
+  folds <- assign_grouped_folds(lib_labels, k, groups = groups)
   n_bg <- if (is.null(bg)) 0L else length(bg$mz)
-  bg_folds <- if (n_bg > 0L) sample(rep_len(seq_len(k), n_bg)) else integer(0)
+  bg_folds <- rep_len(seq_len(k), n_bg)
   p_train <- p
   p_train$verbose <- FALSE
-  p_train$n_skel_min <- max(2L, floor(p$n_skel_min * (k - 1L) / k))
+  p_train$n_skel_min <- cv_train_n_skel_min(p$n_skel_min, k)
 
   pooled <- matrix(
     0,
@@ -321,15 +384,12 @@ bootstrap_rules <- function(fit, p, groups) {
 #' @keywords internal
 #' @noRd
 validate_rules <- function(lib, bg, fit, p) {
-  groups <- if (identical(p$control$cv_grouping, "spectrum")) {
-    seq_along(lib)
-  } else {
-    fit$groups
-  }
+  groups <- cv_groups(lib, fit, p)
+  cv <- cross_validate_rules(lib, bg, fit, p, groups)
+  rs_groups <- resampling_groups(groups, length(lib))
   with_seed(p$control$seed, {
-    cv <- cross_validate_rules(lib, bg, fit, p, groups)
-    perm <- permutation_test_rules(fit, p, groups)
-    boot <- bootstrap_rules(fit, p, groups)
+    perm <- permutation_test_rules(fit, p, rs_groups)
+    boot <- bootstrap_rules(fit, p, rs_groups)
   })
   out <- merge(cv, perm, by = "skeleton", sort = FALSE)
   merge(out, boot, by = "skeleton", sort = FALSE)

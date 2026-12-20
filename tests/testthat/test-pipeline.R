@@ -25,7 +25,11 @@ testthat::test_that("spectra_to_queries validates inputs and synthetic cases", {
     list(ions_max = 2.5),
     list(n_skel_min = 1.5),
     list(n_spec_min = 2.2),
-    list(decimals = 3.5)
+    list(decimals = 3.5),
+    list(cv_folds = 1L),
+    list(cv_folds = 2.5),
+    list(cv_group = ""),
+    list(cv_group = 42)
   )
   for (args in bad_stq_args) {
     if (!("export" %in% names(args))) {
@@ -209,7 +213,7 @@ testthat::test_that("spectra_to_queries reproduces raw and grouped results", {
     colnames(res_raw),
     c("skeleton", "mcc", "combined_ions", "massql")
   )
-  testthat::expect_identical(res_raw$skeleton[1L], "Lapidilectine")
+  testthat::expect_identical(res_raw$skeleton[1L], "Cinchona")
   testthat::expect_equal(res_raw$mcc[1L], 1.0)
 
   res_grp <- spectra_to_queries(spectra = "grouped", export = tmp_grp)
@@ -729,4 +733,305 @@ testthat::test_that("pipeline handles 1-spectrum, no-collision, and cutoff", {
     dimnames = list(NULL, c("mz", "intensity"))
   )
   testthat::expect_identical(nrow(f_cut(pk_zero, precursorMz = 0.0)), 1L)
+})
+
+testthat::test_that("load_input_spectra preserves valid precursorMz", {
+  df_mix_prec <- make_spectra_df(
+    c("A", "A"),
+    list(100.0, 120.0),
+    precursorMz = c(300.0, NA_real_),
+    PRECURSOR_MZ = c(NA_real_, 400.0)
+  )
+  sp_loaded <- load_input_spectra(df_mix_prec)
+  testthat::expect_identical(
+    as.numeric(Spectra::precursorMz(sp_loaded)),
+    c(300.0, 400.0)
+  )
+})
+
+testthat::test_that("discover_skeleton_queries is pure and recovers truth", {
+  # Empty Spectra returns empty_query_table() without side effects
+  empty_res <- testthat::expect_no_message(
+    discover_skeleton_queries(
+      mia_spectra = Spectra::Spectra(),
+      dalton = 0.01,
+      decimals = 4L,
+      intensity_min = 0.0,
+      ions_max = 4L,
+      n_skel_min = 2L,
+      n_spec_min = 2L,
+      ppm = 0.0,
+      mcc_min = 0.0,
+      precision_min = 0.0,
+      recall_min = 0.0,
+      zero_val = 0.0,
+      mrmr_redundancy_weight = 0.3
+    )
+  )
+  testthat::expect_identical(empty_res, empty_query_table())
+
+  # Planted truth: each class is uniquely separated by a 2-ion conjunction
+  # (every single ion alone leaks into a distractor class, so single-ion
+  # baseline MCC < 1.0 while the planted conjunction achieves MCC = 1.0):
+  #   A: 120_frag & 50_nl   (120_frag leaks to B; 50_nl leaks to C)
+  #   B: 120_frag & 180_frag (beats 180_frag & 75_nl on n_frags tie-break)
+  #   C: 180_frag & 50_nl   (180_frag leaks to B; 50_nl leaks to A)
+  df_planted <- make_spectra_df(
+    skeleton = c(rep("A", 3L), rep("B", 3L), rep("C", 3L)),
+    mz = list(
+      c(120.0, 225.0, 250.0),
+      c(120.0, 325.0, 350.0),
+      c(120.0, 425.0, 450.0),
+      c(120.0, 180.0, 325.0),
+      c(120.0, 180.0, 425.0),
+      c(120.0, 180.0, 525.0),
+      c(180.0, 250.0),
+      c(180.0, 350.0),
+      c(180.0, 450.0)
+    ),
+    intensity = c(
+      rep(list(c(100.0, 80.0, 80.0)), 6L),
+      rep(list(c(100.0, 80.0)), 3L)
+    ),
+    precursorMz = c(300, 400, 500, 400, 500, 600, 300, 400, 500)
+  )
+  sp_planted <- Spectra::Spectra(df_planted)
+  res_planted <- testthat::expect_no_message(
+    discover_skeleton_queries(
+      mia_spectra = sp_planted,
+      dalton = 0.01,
+      decimals = 4L,
+      intensity_min = 0.0,
+      ions_max = 4L,
+      n_skel_min = 3L,
+      n_spec_min = 3L,
+      ppm = 0.0,
+      mcc_min = 0.0,
+      precision_min = 0.0,
+      recall_min = 0.0,
+      zero_val = 0.0,
+      mrmr_redundancy_weight = 0.3
+    )
+  )
+  testthat::expect_equal(res_planted$mcc, c(1.0, 1.0, 1.0), tolerance = 1e-12)
+  testthat::expect_setequal(res_planted$skeleton, c("A", "B", "C"))
+  planted_map <- stats::setNames(
+    res_planted$combined_ions,
+    res_planted$skeleton
+  )
+  testthat::expect_identical(
+    planted_map[c("A", "B", "C")],
+    c(
+      A = "120_frag & 50_nl",
+      B = "120_frag & 180_frag",
+      C = "180_frag & 50_nl"
+    )
+  )
+
+  # Positive intensity rescaling invariance
+  df_scaled <- df_planted
+  df_scaled$intensity <- lapply(df_scaled$intensity, `*`, 1234.5)
+  res_scaled <- discover_skeleton_queries(
+    mia_spectra = Spectra::Spectra(df_scaled),
+    dalton = 0.01,
+    decimals = 4L,
+    intensity_min = 0.0,
+    ions_max = 4L,
+    n_skel_min = 3L,
+    n_spec_min = 3L,
+    ppm = 0.0,
+    mcc_min = 0.0,
+    precision_min = 0.0,
+    recall_min = 0.0,
+    zero_val = 0.0,
+    mrmr_redundancy_weight = 0.3
+  )
+  testthat::expect_identical(res_scaled, res_planted)
+})
+
+testthat::test_that("cross-validation prevents group leakage and is exact", {
+  # Edge cases for assign_grouped_folds() and compute_cv_mcc()
+  testthat::expect_identical(
+    assign_grouped_folds(character(0), cv_folds = 3L),
+    integer(0)
+  )
+  testthat::expect_identical(
+    compute_cv_mcc(
+      mia_spectra = Spectra::Spectra(),
+      target_skeletons = character(0),
+      cv_folds = 2L,
+      cv_group = NULL,
+      dalton = 0.01,
+      decimals = 4L,
+      intensity_min = 0.0,
+      ions_max = 4L,
+      n_skel_min = 2L,
+      n_spec_min = 2L,
+      ppm = 0.0,
+      mcc_min = 0.0,
+      precision_min = 0.0,
+      recall_min = 0.0,
+      zero_val = 0.0,
+      mrmr_redundancy_weight = 0.3
+    ),
+    numeric(0)
+  )
+
+  # Validation errors: missing cv_group column, cv_folds > n_spectra
+  df_small <- make_two_class_df(
+    mz_a = list(c(100.0, 150.0), c(100.0, 160.0)),
+    mz_b = list(c(200.0, 250.0), c(200.0, 260.0))
+  )
+  testthat::expect_error(
+    spectra_to_queries(
+      df_small,
+      export = NULL,
+      cv_folds = 2L,
+      cv_group = "NO_SUCH_COL"
+    ),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    spectra_to_queries(df_small, export = NULL, cv_folds = 5L),
+    class = "stq_input_error"
+  )
+
+  # Empty MS2 input with cv_folds appends cv_mcc column
+  df_ms1 <- df_small
+  df_ms1$msLevel <- 1L
+  res_empty_cv <- spectra_to_queries(
+    df_ms1,
+    export = NULL,
+    cv_folds = 2L
+  )
+  testthat::expect_identical(
+    colnames(res_empty_cv),
+    c("skeleton", "mcc", "combined_ions", "massql", "cv_mcc")
+  )
+  testthat::expect_identical(nrow(res_empty_cv), 0L)
+
+  # Stereoisomer leakage prevention:
+  # Each skeleton has 3 stereoisomer groups (A1..A3, B1..B3), each with 3
+  # replicate spectra sharing a group-unique ion (110, 120, 130 / 210, 220,
+  # 230). Ungrouped 3-fold CV splits replicates across train/test so train
+  # keeps 2 replicates per ion (>= n_spec_min = 2) and leaks onto the held-out
+  # replicate (cv_mcc > 0). Grouped 3-fold CV holds out each stereoisomer group
+  # completely, yielding zero cv_mcc.
+  df_iso <- make_spectra_df(
+    skeleton = c(rep("A", 9L), rep("B", 9L)),
+    mz = list(
+      110.0,
+      110.0,
+      110.0,
+      120.0,
+      120.0,
+      120.0,
+      130.0,
+      130.0,
+      130.0,
+      210.0,
+      210.0,
+      210.0,
+      220.0,
+      220.0,
+      220.0,
+      230.0,
+      230.0,
+      230.0
+    ),
+    intensity = rep(list(100.0), 18L),
+    precursorMz = rep(400.0, 18L),
+    CONN = rep(c("A1", "A2", "A3", "B1", "B2", "B3"), each = 3L)
+  )
+  f_iso <- assign_grouped_folds(
+    df_iso$SKELETON,
+    cv_folds = 3L,
+    groups = df_iso$CONN
+  )
+  for (g in unique(df_iso$CONN)) {
+    testthat::expect_identical(length(unique(f_iso[df_iso$CONN == g])), 1L)
+  }
+
+  # Exact permutation invariance for grouped fold assignment
+  set.seed(17L)
+  perm <- sample.int(nrow(df_iso))
+  f_perm <- assign_grouped_folds(
+    df_iso$SKELETON[perm],
+    cv_folds = 3L,
+    groups = df_iso$CONN[perm]
+  )
+  testthat::expect_identical(f_perm, f_iso[perm])
+
+  # NA/blank group values are isolated as distinct singletons
+  f_na <- assign_grouped_folds(
+    c("A", "A", "A", "A", "B", "B"),
+    cv_folds = 2L,
+    groups = c("G1", "G1", NA_character_, "", "G2", "G2")
+  )
+  testthat::expect_identical(f_na[1L], f_na[2L])
+  testthat::expect_identical(f_na[5L], f_na[6L])
+
+  # Grouped CV blocks stereoisomer leakage that ungrouped CV inflates
+  res_ungrouped <- spectra_to_queries(
+    df_iso,
+    export = NULL,
+    n_skel_min = 2L,
+    n_spec_min = 2L,
+    cv_folds = 3L
+  )
+  testthat::expect_message(
+    res_grouped <- spectra_to_queries(
+      df_iso,
+      export = NULL,
+      n_skel_min = 2L,
+      n_spec_min = 2L,
+      cv_folds = 3L,
+      cv_group = "CONN",
+      verbose = TRUE
+    ),
+    "grouped by `CONN`"
+  )
+  testthat::expect_identical(nrow(res_grouped), 2L)
+  testthat::expect_true(all(res_grouped$cv_mcc == 0))
+  testthat::expect_true(all(res_ungrouped$cv_mcc > res_grouped$cv_mcc))
+
+  # MIADB subset CV returns bounded cv_mcc and exercises verbose + ungrouped
+  testthat::expect_message(
+    res_sub_cv <- spectra_to_queries(
+      make_miadb_subset(),
+      export = NULL,
+      ions_max = 3L,
+      cv_folds = 3L,
+      verbose = TRUE
+    ),
+    "Running 3-fold cross-validation\\."
+  )
+  testthat::expect_identical(
+    colnames(res_sub_cv),
+    c("skeleton", "mcc", "combined_ions", "massql", "cv_mcc")
+  )
+  testthat::expect_identical(nrow(res_sub_cv), 3L)
+  testthat::expect_true(all(is.finite(res_sub_cv$cv_mcc)))
+  testthat::expect_true(all(res_sub_cv$cv_mcc >= -1 & res_sub_cv$cv_mcc <= 1))
+
+  # Fold skip when test split is empty (fewer groups than cv_folds)
+  res_skip <- compute_cv_mcc(
+    mia_spectra = Spectra::Spectra(df_iso[1:4, ]),
+    target_skeletons = "A",
+    cv_folds = 3L,
+    cv_group = "CONN",
+    dalton = 0.01,
+    decimals = 4L,
+    intensity_min = 0.0,
+    ions_max = 2L,
+    n_skel_min = 2L,
+    n_spec_min = 2L,
+    ppm = 0.0,
+    mcc_min = 0.0,
+    precision_min = 0.0,
+    recall_min = 0.0,
+    zero_val = 0.0,
+    mrmr_redundancy_weight = 0.3
+  )
+  testthat::expect_identical(res_skip, 0)
 })

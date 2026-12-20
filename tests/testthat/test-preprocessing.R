@@ -357,15 +357,54 @@ testthat::test_that("refine_feature_mzs clamps negative weights and 1 peak", {
 })
 
 testthat::test_that("preprocess_spectra keeps NA TITLE and trims labels", {
+  # Within-skeleton duplicate TITLE merges; cross-skeleton/NA/blank do not
   sp <- Spectra::Spectra(make_spectra_df(
-    c("A", "A", "B", "B"),
-    list(c(100.0, 150.0), c(100.0, 160.0), c(200.0, 250.0), c(200.0, 260.0)),
-    TITLE = c("t1", NA, "t1", NA),
-    precursorMz = rep(300.0, 4L)
+    c("A", "A", "A", "B", "B"),
+    list(
+      c(100.0, 150.0),
+      c(100.0, 160.0),
+      c(100.0, 170.0),
+      c(200.0, 250.0),
+      c(200.0, 260.0)
+    ),
+    TITLE = c("t1", "t1", NA, "t1", NA),
+    precursorMz = rep(300.0, 5L)
   ))
   out <- preprocess_spectra(sp, dalton = 0.01, ppm = 30, intensity_min = 0)
-  testthat::expect_identical(length(out), 3L)
-  testthat::expect_setequal(out$SKELETON, c("A", "A", "B"))
+  testthat::expect_identical(length(out), 4L)
+  testthat::expect_setequal(out$SKELETON, c("A", "A", "B", "B"))
+  testthat::expect_identical(sum(out$SKELETON == "A"), 2L)
+  testthat::expect_identical(sum(out$SKELETON == "B"), 2L)
+
+  sp_blank <- Spectra::Spectra(make_spectra_df(
+    c("A", "B"),
+    list(100.0, 200.0),
+    TITLE = c("", "  "),
+    precursorMz = c(300.0, 400.0)
+  ))
+  out_blank <- preprocess_spectra(
+    sp_blank,
+    dalton = 0.01,
+    ppm = 30,
+    intensity_min = 0
+  )
+  testthat::expect_identical(length(out_blank), 2L)
+
+  sp_no_skel <- Spectra::Spectra(data.frame(
+    msLevel = c(2L, 2L),
+    TITLE = c("dup", "dup"),
+    precursorMz = c(300.0, 300.0),
+    mz = I(list(100.0, 150.0)),
+    intensity = I(list(100.0, 100.0)),
+    stringsAsFactors = FALSE
+  ))
+  out_no_skel <- preprocess_spectra(
+    sp_no_skel,
+    dalton = 0.01,
+    ppm = 30,
+    intensity_min = 0
+  )
+  testthat::expect_identical(length(out_no_skel), 1L)
 
   sp_fac <- Spectra::Spectra(make_spectra_df(
     c("A", "A", "B", "B"),
@@ -376,8 +415,8 @@ testthat::test_that("preprocess_spectra keeps NA TITLE and trims labels", {
   out_fac <- testthat::expect_no_warning(
     preprocess_spectra(sp_fac, dalton = 0.01, ppm = 30, intensity_min = 0)
   )
-  testthat::expect_identical(length(out_fac), 3L)
-  testthat::expect_setequal(out_fac$SKELETON, c("A", "A", "B"))
+  testthat::expect_identical(length(out_fac), 4L)
+  testthat::expect_setequal(out_fac$SKELETON, c("A", "A", "B", "B"))
 
   for (sentinel_title in c("NA:1", "\r1")) {
     sp_col <- Spectra::Spectra(make_spectra_df(
@@ -629,6 +668,44 @@ testthat::test_that("deisotoping guards trailing-peak OOB and edge matrices", {
     unname(Spectra::peaksData(sp_huge_tol)[[1L]][, "mz"]),
     100.0
   )
+
+  # Overflow guard: near-double.xmax m/z must not attach Inf sentinels
+  pk_xmax <- cbind(mz = 1.7976e308, intensity = 100.0)
+  testthat::expect_identical(pad_fn(pk_xmax), pk_xmax)
+  testthat::expect_identical(strip_fn(pad_fn(pk_xmax)), pk_xmax)
+})
+
+testthat::test_that("normalize_peaks preserves exact integers and scales", {
+  norm_fn <- normalize_peaks()
+  for (pct in c(29, 57, 58)) {
+    for (sc in c(1e-6, 0.37, 1.0, 1e6)) {
+      pk <- cbind(mz = c(100.0, 200.0), intensity = c(pct * sc, 100 * sc))
+      res <- norm_fn(pk)
+      testthat::expect_true(unname(res[1L, 2L]) >= pct)
+      testthat::expect_equal(unname(res[1L, 2L]), pct, tolerance = 1e-12)
+      testthat::expect_equal(unname(res[2L, 2L]), 100.0, tolerance = 1e-12)
+    }
+  }
+
+  # Canceling signed intensities must not drop positive-peak column
+  df_signed <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0), c(100.0, 200.0)),
+    list(c(-10.0, 10.0), c(10.0, 10.0))
+  )
+  mat_signed <- create_matrix(Spectra::Spectra(df_signed), c("A", "B"))
+  testthat::expect_identical(colnames(mat_signed), c("100", "200"))
+
+  df_signed_sparse <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0), c(100.0, 200.0, 300.0)),
+    list(c(-10.0, 10.0), c(10.0, 10.0, 5.0))
+  )
+  mat_signed_sp <- create_matrix(
+    Spectra::Spectra(df_signed_sparse),
+    c("A", "B")
+  )
+  testthat::expect_identical(colnames(mat_signed_sp), c("100", "200", "300"))
 })
 
 testthat::test_that("filter_finite_mz and preprocess_spectra clean bad m/z", {
@@ -703,4 +780,46 @@ testthat::test_that("filter_finite_mz and preprocess_spectra clean bad m/z", {
   pks_clean <- Spectra::peaksData(sp_clean)
   testthat::expect_identical(unname(pks_clean[[1L]][, "mz"]), c(100.0, 200.0))
   testthat::expect_identical(unname(pks_clean[[2L]][, "mz"]), c(100.0, 150.0))
+})
+
+testthat::test_that("bounded-diameter consensus aligns 100% of MIADB peaks", {
+  # Single-peak edge case and exact duplicate aggregation
+  sp_1 <- Spectra::Spectra(make_spectra_df("A", list(123.456), list(50.0)))
+  cp_1 <- compute_consensus_peaks(sp_1, dalton = 0.01, ppm = 30)
+  testthat::expect_equal(unname(cp_1[, "mz"]), 123.456, tolerance = 1e-12)
+  testthat::expect_equal(unname(cp_1[, "intensity"]), 50.0, tolerance = 1e-12)
+
+  # Separated clusters: harmonize_mzs is strictly idempotent
+  df_sep <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0, 300.0), c(100.004, 200.002, 300.006)),
+    list(c(10, 50, 100), c(30, 50, 100))
+  )
+  sp_sep_1 <- harmonize_mzs(Spectra::Spectra(df_sep), dalton = 0.01, ppm = 30)
+  sp_sep_2 <- harmonize_mzs(sp_sep_1, dalton = 0.01, ppm = 30)
+  testthat::expect_identical(
+    as.list(Spectra::mz(sp_sep_2)),
+    as.list(Spectra::mz(sp_sep_1))
+  )
+
+  # MIADB: 0% unaligned peaks, every shift <= tol(centroid), perm-invariant
+  sp_mia <- preprocess_spectra(
+    Spectra::Spectra(load_miadb_df()),
+    dalton = 0.01,
+    ppm = 30,
+    intensity_min = 0
+  )
+  cp_mia <- compute_consensus_peaks(sp_mia, dalton = 0.01, ppm = 30)
+  sp_mia_h <- harmonize_mzs(sp_mia, dalton = 0.01, ppm = 30)
+  raw_mzs <- unlist(as.list(Spectra::mz(sp_mia)), use.names = FALSE)
+  aligned_mzs <- unlist(as.list(Spectra::mz(sp_mia_h)), use.names = FALSE)
+  testthat::expect_true(all(aligned_mzs %in% cp_mia[, "mz"]))
+  testthat::expect_true(
+    all(abs(aligned_mzs - raw_mzs) <= mz_tolerance(aligned_mzs, 0.01, 30))
+  )
+
+  set.seed(19L)
+  perm <- sample.int(length(sp_mia))
+  cp_perm <- compute_consensus_peaks(sp_mia[perm], dalton = 0.01, ppm = 30)
+  testthat::expect_equal(cp_perm, cp_mia, tolerance = 1e-12)
 })

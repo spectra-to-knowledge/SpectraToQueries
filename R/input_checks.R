@@ -1,3 +1,32 @@
+default_mrmr_redundancy_weight <- 0.3
+search_pad_rel_eps <- 1e-9
+search_pad_abs_eps <- 1e-9
+
+#' @title Compute floating-point search window padding in Da
+#' @keywords internal
+#' @noRd
+search_window_pad <- function(
+  scale,
+  rel_eps = search_pad_rel_eps,
+  abs_eps = search_pad_abs_eps
+) {
+  pmax(scale, 1) * rel_eps + abs_eps
+}
+
+#' @title Convert peak intensities to relative percentage of base peak
+#' @description Multiplies before dividing when safe from double overflow so
+#'   exact integer percentages such as 29%, 57%, and 58% are preserved without
+#'   falling below their closed threshold.
+#' @keywords internal
+#' @noRd
+relative_intensity_pct <- function(int_v, max_int) {
+  if (max_int <= .Machine$double.xmax / 100) {
+    (int_v * 100) / max_int
+  } else {
+    100 * (int_v / max_int)
+  }
+}
+
 #' @title Check whether x is a single non-empty, non-NA character string
 #' @keywords internal
 #' @noRd
@@ -76,8 +105,10 @@ validate_stq_inputs <- function(
   precision_min,
   recall_min,
   zero_val,
-  mrmr_redundancy_weight = 0.3,
-  verbose = FALSE
+  mrmr_redundancy_weight = default_mrmr_redundancy_weight,
+  verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL
 ) {
   valid_spectra <- is.null(spectra) ||
     is.data.frame(spectra) ||
@@ -107,6 +138,12 @@ validate_stq_inputs <- function(
   check_num(mrmr_redundancy_weight, "mrmr_redundancy_weight", lower = 0)
   if (!is.logical(verbose) || length(verbose) != 1L || is.na(verbose)) {
     abort_input("`verbose` must be a single non-NA logical value.")
+  }
+  if (!is.null(cv_folds)) {
+    check_num(cv_folds, "cv_folds", lower = 2, whole = TRUE)
+  }
+  if (!is.null(cv_group) && !is_non_empty_string(cv_group)) {
+    abort_input("`cv_group` must be NULL or a non-empty character string.")
   }
   invisible(TRUE)
 }

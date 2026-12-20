@@ -20,6 +20,8 @@ spectra_to_queries(
   zero_val = 0,
   mrmr_redundancy_weight = 0.3,
   verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL,
   class_col = "SKELETON",
   feature_mode = c("mz", "formula"),
   search = c("mrmr", "exhaustive"),
@@ -89,6 +91,25 @@ lower grouped mean MCC.}
 \item{verbose}{Logical scalar; if \code{TRUE}, prints pipeline progress messages.
 Default is \code{FALSE}.}
 
+\item{cv_folds}{Optional integer scalar (\verb{>= 2}) enabling deterministic
+stratified k-fold cross-validation. When non-\code{NULL}, appends a \code{cv_mcc}
+column containing pooled out-of-fold MCC (rounded to \code{decimals}) evaluated
+against queries discovered independently on each training fold (classes
+are kept in a training fold when they have at least
+\code{max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))} spectra there).
+With non-default rule options (\code{feature_mode}, \code{search}, \code{max_clauses},
+\code{precursor_range}, \code{background}), the whole configured pipeline is refit
+on each training fold. Default is \code{NULL} (no cross-validation; with
+\code{validate = TRUE}, \code{control$cv_folds} folds are used).}
+
+\item{cv_group}{Optional non-empty character string naming a metadata column
+in \code{spectra} (e.g., an InChIKey connectivity block or scaffold ID) whose
+identical non-\code{NA}, non-empty values are kept strictly within the same CV
+fold to prevent structural leakage. Ignored when \code{cv_folds} is \code{NULL}
+and \code{validate} is \code{FALSE}. With \code{validate = TRUE} and \code{cv_group = NULL},
+folds are grouped by structure (InChIKey connectivity block, else InChI
+main layers, else SMILES). Default is \code{NULL}.}
+
 \item{class_col}{Name of the spectra variable holding class labels. Default
 is \code{"SKELETON"} (lowercase \code{skeleton} is accepted as a fallback).}
 
@@ -131,14 +152,15 @@ mode-specific columns.}
 \item{validate}{Logical; if \code{TRUE} (implies \code{report = "full"}), adds
 out-of-sample and significance estimates: grouped stratified
 cross-validation (\code{cv_mcc}, \code{cv_mcc_sd}, \code{cv_precision}, \code{cv_recall}; the
-whole pipeline is refit on each training split, with spectra of the same
-structure kept in the same fold), a label-permutation null (\code{perm_p}, and
-Benjamini-Hochberg \code{perm_q} across classes; the whole selection is rerun
-per permutation), and bootstrap percentile intervals of the in-sample MCC
+whole pipeline is refit on each training split, with folds assigned as
+for \code{cv_folds} and grouped as described for \code{cv_group}), a
+label-permutation null (\code{perm_p}, and Benjamini-Hochberg \code{perm_q} across
+classes; the whole selection is rerun per permutation), and bootstrap percentile intervals of the in-sample MCC
 of the selected rule (\code{mcc_ci_lo}, \code{mcc_ci_hi}; they do not account for
 selection). Default is \code{FALSE}.}
 
-\item{control}{Named list of advanced settings: \code{cv_folds} (default \code{5}),
+\item{control}{Named list of advanced settings: \code{cv_folds} (default \code{5},
+used by \code{validate} when the \code{cv_folds} argument is \code{NULL}),
 \code{n_perm} (\code{99}), \code{n_boot} (\code{200}), \code{seed} (\code{1}), \code{prevalence} (\code{0.01}),
 \code{formula_ppm} (\code{10}), \code{formula_dalton} (\code{0.002}), \code{max_nodes} (\code{1e5}),
 \code{precursor_margin} (\code{0}, Da), and \code{cv_grouping} (\code{"structure"}, or
@@ -147,7 +169,8 @@ structure has several spectra).}
 }
 \value{
 Invisibly returns a \code{data.frame} with columns \code{skeleton}, \code{mcc},
-\code{combined_ions}, and \code{massql} (plus the columns described for \code{report},
+\code{combined_ions}, and \code{massql} (plus \code{cv_mcc} when \code{cv_folds} is
+non-\code{NULL}, and the columns described for \code{report},
 \code{feature_mode}, \code{precursor_range}, \code{background}, \code{search}, and
 \code{validate}), and writes the TSV table to \code{export} when \code{export} is
 non-\code{NULL}.

@@ -9,30 +9,27 @@
 #' @keywords internal
 #' @noRd
 prepare_query_data <- function(spectra, intensity_min = 0.0) {
-  if (is.finite(intensity_min) && intensity_min > 0) {
-    pks <- Spectra::peaksData(spectra)
-    clean_mz <- lapply(pks, function(x) {
-      if (nrow(x) == 0L) {
-        return(numeric(0))
-      }
-      mz_v <- x[, 1L]
-      int_v <- x[, 2L]
-      fin <- is.finite(mz_v) & is.finite(int_v)
-      if (!any(fin)) {
-        return(numeric(0))
-      }
-      max_int <- max(int_v[fin])
-      if (max_int <= 0) {
-        return(numeric(0))
-      }
-      mz_v[fin & (100 * (int_v / max_int) >= intensity_min)]
-    })
-  } else {
-    raw_mz <- as.list(Spectra::mz(spectra))
-    clean_mz <- lapply(raw_mz, function(x) {
-      if (all(is.finite(x))) x else x[is.finite(x)]
-    })
-  }
+  use_int_thresh <- is.finite(intensity_min) && intensity_min > 0
+  pks <- Spectra::peaksData(spectra)
+  clean_mz <- lapply(pks, function(x) {
+    if (nrow(x) == 0L) {
+      return(numeric(0))
+    }
+    mz_v <- x[, 1L]
+    int_v <- x[, 2L]
+    fin <- is.finite(mz_v) & is.finite(int_v) & int_v >= 0
+    if (!any(fin)) {
+      return(numeric(0))
+    }
+    if (!use_int_thresh) {
+      return(mz_v[fin])
+    }
+    max_int <- max(int_v[fin])
+    if (max_int <= 0) {
+      return(numeric(0))
+    }
+    mz_v[fin & (relative_intensity_pct(int_v, max_int) >= intensity_min)]
+  })
   list(
     mz = clean_mz,
     precursor_mz = as.numeric(Spectra::precursorMz(spectra)),
@@ -106,7 +103,7 @@ match_fragment_hits <- function(f_vals, all_mz, dalton, ppm, n_spec) {
   sorted_sp <- flat$sp[ord]
 
   f_tols <- mz_tolerance(f_vals, dalton, ppm)
-  pad <- pmax(f_tols, abs(f_vals), 1) * 1e-9 + 1e-9
+  pad <- search_window_pad(pmax(f_tols, abs(f_vals)))
   lo_vec <- findInterval(f_vals - f_tols - pad, sorted_mz, left.open = TRUE) +
     1L
   hi_vec <- findInterval(f_vals + f_tols + pad, sorted_mz)
@@ -155,7 +152,7 @@ match_nl_hits <- function(
 
   n_tols <- nl_tolerance(n_vals, dalton, ppm)
   max_prec <- max(abs(precursor_mz[valid_idx]))
-  pad_nl <- pmax(n_tols, abs(n_vals), max_prec, 1) * 1e-9 + 1e-9
+  pad_nl <- search_window_pad(pmax(n_tols, abs(n_vals), max_prec))
   lo_nl <- findInterval(
     n_vals - n_tols - pad_nl,
     sorted_obs_nl,

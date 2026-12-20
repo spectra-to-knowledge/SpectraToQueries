@@ -247,7 +247,13 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     weight
   ) {
     is_frag <- endsWith(cand_ions, "_frag")
-    ord <- order(cand_mcc, cand_recall, is_frag, decreasing = TRUE)
+    ion_prefix <- substr(
+      cand_ions,
+      1L,
+      nchar(cand_ions) - ifelse(is_frag, 5L, 3L)
+    )
+    ion_num <- suppressWarnings(as.numeric(ion_prefix))
+    ord <- order(-cand_mcc, -cand_recall, !is_frag, ion_num, cand_ions)
     cand_ions <- cand_ions[ord]
     cand_mcc <- cand_mcc[ord]
     cand_recall <- cand_recall[ord]
@@ -314,10 +320,13 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
           },
           numeric(1L)
         )
-        bk <- which.max(mccs_k)
-        if (mccs_k[bk] > active_mcc[bk]) {
-          best_c[r_i] <- mccs_k[bk]
-          best_k_vec[r_i] <- bk
+        valid_k <- which(mccs_k > active_mcc)
+        if (length(valid_k) > 0L) {
+          bk <- valid_k[which.max(mccs_k[valid_k])]
+          if (mccs_k[bk] > cand_mcc[rem[r_i]]) {
+            best_c[r_i] <- mccs_k[bk]
+            best_k_vec[r_i] <- bk
+          }
         }
       }
       bp <- which.max(best_c - weight * red)
@@ -380,7 +389,9 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     }
   }
 
-  # Counterexample where MCC(1&3) > MCC(2&3) yet MCC(1&3) < MCC(1)
+  # Counterexample where MCC(1&3) > MCC(2&3) yet MCC(1&3) < MCC(1),
+  # and MCC(2&3) > MCC(4) > max(MCC(2), MCC(3)): non-improving 1&3 must NOT
+  # shadow strictly improving 2&3 in the incremental conjunction cache.
   mat_ce <- matrix(FALSE, nrow = 20L, ncol = 4L)
   mat_ce[c(1:8, 9), 1L] <- TRUE
   mat_ce[c(1:4, 10:13), 2L] <- TRUE
@@ -396,6 +407,34 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     numeric(1L)
   )
   rec_ce <- tp_ce / 8
+  mcc_13 <- oracle_mcc(
+    sum((mat_ce[, 1L] & mat_ce[, 3L])[grp_ce]),
+    sum((mat_ce[, 1L] & mat_ce[, 3L])[!grp_ce]),
+    8,
+    20
+  )
+  mcc_23 <- oracle_mcc(
+    sum((mat_ce[, 2L] & mat_ce[, 3L])[grp_ce]),
+    sum((mat_ce[, 2L] & mat_ce[, 3L])[!grp_ce]),
+    8,
+    20
+  )
+  testthat::expect_true(mcc_13 > mcc_23 && mcc_13 < mcc_ce[1L])
+  testthat::expect_true(
+    mcc_23 > mcc_ce[4L] && mcc_ce[4L] > max(mcc_ce[2L], mcc_ce[3L])
+  )
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = c(1L, 2L),
+      cand_mcc = mcc_ce,
+      sub_mat = mat_ce,
+      neg_mat = mat_ce[!grp_ce, , drop = FALSE],
+      is_group = grp_ce,
+      ions_max = 3L,
+      mrmr_redundancy_weight = 0
+    ),
+    c(1L, 2L, 3L)
+  )
   testthat::expect_identical(
     select_mrmr_ions(
       colnames(mat_ce),
@@ -647,6 +686,136 @@ testthat::test_that("calc_mcc_vec matches hand-computed confusion matrices", {
   )
   testthat::expect_identical(calc_mcc_vec(0, 0, 3, 6), 0)
   testthat::expect_identical(calc_mcc_vec(3, 0, 3, 3), 0)
+
+  # Symmetry: swapping classes preserves MCC; inverting predictions flips sign
+  testthat::expect_equal(
+    calc_mcc_vec(tp = 4, fp = 2, n_pos = 5, total_spectra = 20),
+    calc_mcc_vec(tp = 13, fp = 1, n_pos = 15, total_spectra = 20),
+    tolerance = 1e-12
+  )
+  testthat::expect_equal(
+    calc_mcc_vec(tp = 1, fp = 13, n_pos = 5, total_spectra = 20),
+    -calc_mcc_vec(tp = 4, fp = 2, n_pos = 5, total_spectra = 20),
+    tolerance = 1e-12
+  )
+
+  # Overflow-safe denominator and invalid-count NA guard (no warnings)
+  testthat::expect_equal(
+    calc_mcc_vec(1e100, 0, 1e100, 2e100),
+    1.0,
+    tolerance = 1e-12
+  )
+  testthat::expect_no_warning(
+    testthat::expect_identical(
+      calc_mcc_vec(
+        tp = c(5, -1, 1, 1),
+        fp = c(0, 0, -1, 5),
+        n_pos = c(3, 3, 3, 3),
+        total_spectra = c(6, 6, 6, 6)
+      ),
+      rep(NA_real_, 4L)
+    )
+  )
+})
+
+testthat::test_that("forward mRMR, intensity bounds, and tie-breaks hold", {
+  # Regression: active_1 (MCC 0.1667), col 2 (0.5833), col 3 (0.4082)
+  # MCC(1&2) = 0.3563 > active_1 yet < col 2; must NOT downgrade col 2.
+  sub_dg <- cbind(
+    "100_frag" = c(
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE
+    ),
+    "200_frag" = c(
+      TRUE,
+      TRUE,
+      TRUE,
+      FALSE,
+      TRUE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE
+    ),
+    "300_frag" = c(
+      FALSE,
+      TRUE,
+      TRUE,
+      TRUE,
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE
+    )
+  )
+  g_dg <- c(rep(TRUE, 4L), rep(FALSE, 6L))
+  mcc_dg <- calc_mcc_vec(
+    colSums(sub_dg[g_dg, ]),
+    colSums(sub_dg[!g_dg, ]),
+    4,
+    10
+  )
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = 1L,
+      cand_mcc = mcc_dg,
+      sub_mat = sub_dg,
+      neg_mat = sub_dg[!g_dg, , drop = FALSE],
+      is_group = g_dg,
+      ions_max = 2L,
+      mrmr_redundancy_weight = 0
+    ),
+    c(1L, 2L)
+  )
+
+  # Exact integer percentage bounds (29%, 57%, 58%) and scaling invariance
+  for (pct in c(29, 57, 58)) {
+    for (sc in c(1e-4, 1.0, 1e6)) {
+      sp_pct <- Spectra::Spectra(make_spectra_df(
+        "A",
+        list(c(100.0, 200.0)),
+        list(c(pct * sc, 100 * sc)),
+        precursorMz = 300.0
+      ))
+      testthat::expect_identical(
+        prepare_query_data(sp_pct, intensity_min = pct)$mz[[1L]],
+        c(100.0, 200.0)
+      )
+    }
+  }
+
+  # At intensity_min = 0, drop NA/NaN/Inf/negative intensities, keep 0.0
+  sp_bad_int <- Spectra::Spectra(make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 120.0, 140.0, 160.0, 180.0, 200.0), c(100.0, 200.0)),
+    list(c(NA_real_, NaN, Inf, -5.0, 0.0, 100.0), c(-1.0, 100.0)),
+    precursorMz = c(300.0, 300.0)
+  ))
+  testthat::expect_identical(
+    prepare_query_data(sp_bad_int, intensity_min = 0.0)$mz,
+    list(c(180.0, 200.0), 200.0)
+  )
+
+  # extract_candidate_ions ignores NA entries in merged_mat
+  mat_na <- matrix(
+    c(TRUE, TRUE, NA, FALSE, FALSE, FALSE, TRUE, TRUE),
+    nrow = 4L,
+    ncol = 2L,
+    dimnames = list(c("A", "A", "B", "B"), c("100_frag", "200_frag"))
+  )
+  res_na <- extract_candidate_ions(mat_na, 4L, 2L, 2L, 2L, 0, 0, 0)
+  testthat::expect_identical(res_na, list(A = "100_frag", B = "200_frag"))
 })
 
 testthat::test_that("branch-and-bound selection equals exhaustive search", {
@@ -1138,4 +1307,95 @@ testthat::test_that("scoring and deduplication handle edge boundaries", {
     logical(1L),
     c("a", "b")
   )))
+})
+
+testthat::test_that("tie-breaking is invariant to ion and candidate order", {
+  # Column-permutation invariance for select_mrmr_ions() under exact ties
+  nz_tie <- cbind(
+    "10_frag" = c(TRUE, TRUE, FALSE, FALSE),
+    "100_frag" = c(TRUE, TRUE, FALSE, FALSE),
+    "20_nl" = c(TRUE, TRUE, FALSE, FALSE),
+    "2_nl" = c(TRUE, TRUE, FALSE, FALSE),
+    "30_frag" = c(TRUE, FALSE, TRUE, FALSE),
+    "40_frag" = c(TRUE, FALSE, FALSE, TRUE)
+  )
+  grp_tie <- c(TRUE, TRUE, FALSE, FALSE)
+  tp_tie <- colSums(nz_tie[grp_tie, , drop = FALSE])
+  fp_tie <- colSums(nz_tie[!grp_tie, , drop = FALSE])
+  mcc_tie <- calc_mcc_vec(tp_tie, fp_tie, 2, 4)
+  rec_tie <- tp_tie / 2
+
+  base_sel <- select_mrmr_ions(
+    cand_ions = colnames(nz_tie),
+    cand_mcc = mcc_tie,
+    cand_recall = rec_tie,
+    nz_mat = nz_tie,
+    is_group = grp_tie,
+    ions_max = 3L
+  )
+  testthat::expect_identical(base_sel[1L], "10_frag")
+
+  set.seed(123L)
+  for (i in seq_len(10L)) {
+    p <- sample.int(ncol(nz_tie))
+    nz_perm <- nz_tie[, p, drop = FALSE]
+    perm_sel <- select_mrmr_ions(
+      cand_ions = colnames(nz_perm),
+      cand_mcc = mcc_tie[p],
+      cand_recall = rec_tie[p],
+      nz_mat = nz_perm,
+      is_group = grp_tie,
+      ions_max = 3L
+    )
+    testthat::expect_identical(perm_sel, base_sel)
+  }
+
+  # Candidate-order invariance for summarize_best_queries() under exact ties
+  cands_ord <- list(
+    skeleton = c("SkelB", "SkelA", "SkelA", "SkelB", "SkelA"),
+    ions = list(
+      c("200_frag", "100_frag"),
+      c("300_frag", "100_frag"),
+      c("100_frag", "200_frag"),
+      c("100_frag", "150_frag"),
+      c("200_frag", "100_frag")
+    ),
+    tp = c(2, 2, 2, 2, 2),
+    fp = c(0, 0, 0, 0, 0)
+  )
+  skel_counts <- table(c("SkelA", "SkelA", "SkelB", "SkelB"))
+  base_sum <- summarize_best_queries(
+    candidates = cands_ord,
+    skeleton_counts = skel_counts,
+    total_spectra = 4,
+    decimals = 4L,
+    dalton = 0.01,
+    ppm = 0,
+    intensity_min = 0
+  )
+  testthat::expect_identical(base_sum$skeleton, c("SkelB", "SkelA"))
+  testthat::expect_identical(
+    base_sum$combined_ions,
+    c("100_frag & 150_frag", "100_frag & 200_frag")
+  )
+
+  for (i in seq_len(10L)) {
+    p <- sample.int(length(cands_ord$ions))
+    cands_perm <- list(
+      skeleton = cands_ord$skeleton[p],
+      ions = cands_ord$ions[p],
+      tp = cands_ord$tp[p],
+      fp = cands_ord$fp[p]
+    )
+    perm_sum <- summarize_best_queries(
+      candidates = cands_perm,
+      skeleton_counts = skel_counts,
+      total_spectra = 4,
+      decimals = 4L,
+      dalton = 0.01,
+      ppm = 0,
+      intensity_min = 0
+    )
+    testthat::expect_identical(perm_sum, base_sum)
+  }
 })

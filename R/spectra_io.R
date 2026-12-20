@@ -11,6 +11,30 @@ empty_query_table <- function() {
   )
 }
 
+#' @title Create directory
+#'
+#' @description Ensures the directory at `path` exists, creating it recursively
+#'   if needed.
+#'
+#' @param path Path to the directory to create
+#'
+#' @return Path to the directory (invisibly)
+#'
+#' @source Adapted from tima::create_dir.
+#' @keywords internal
+#' @noRd
+create_dir <- function(path) {
+  if (!dir.exists(path)) {
+    created <- dir.create(path, recursive = TRUE, showWarnings = FALSE)
+    if (!isTRUE(created) && !dir.exists(path)) {
+      abort_input(sprintf("Failed to create directory '%s'.", path))
+    }
+    message("Directory ", path, " created.")
+  }
+
+  invisible(path)
+}
+
 #' @title Write query table to TSV when export path is given
 #' @keywords internal
 #' @noRd
@@ -82,7 +106,12 @@ load_input_spectra <- function(
     }
   }
   if ("PRECURSOR_MZ" %in% vars) {
-    mia_spectra$precursorMz <- as.numeric(mia_spectra$PRECURSOR_MZ)
+    prec <- as.numeric(Spectra::precursorMz(mia_spectra))
+    missing_prec <- !is.finite(prec)
+    if (any(missing_prec)) {
+      prec[missing_prec] <- as.numeric(mia_spectra$PRECURSOR_MZ[missing_prec])
+      mia_spectra$precursorMz <- prec
+    }
   }
   mia_spectra
 }

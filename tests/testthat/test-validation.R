@@ -67,16 +67,96 @@ testthat::test_that("structure keys ignore stereochemistry and fall back", {
   )
 })
 
-testthat::test_that("folds keep structures together and spread classes", {
-  set.seed(3L)
+testthat::test_that("validation folds keep structures together", {
   labels <- rep(c("A", "B"), c(12L, 9L))
   groups <- c(rep(1:6, each = 2L), 7:15)
-  folds <- assign_group_folds(groups, labels, 3L)
+  folds <- assign_grouped_folds(labels, 3L, groups = groups)
   for (g in unique(groups)) {
     testthat::expect_length(unique(folds[groups == g]), 1L)
   }
   testthat::expect_identical(sort(unique(folds)), 1:3)
   testthat::expect_true(all(table(folds[labels == "B"]) == 3L))
+})
+
+testthat::test_that("cv helpers resolve folds, groups and thresholds", {
+  testthat::expect_identical(cv_train_n_skel_min(5L, 5L), 4L)
+  testthat::expect_identical(cv_train_n_skel_min(2L, 5L), 2L)
+  testthat::expect_identical(
+    cv_fold_count(list(control = list(cv_folds = 4L))),
+    4L
+  )
+  testthat::expect_identical(
+    cv_fold_count(list(cv_folds = 3L, control = list(cv_folds = 4L))),
+    3L
+  )
+  testthat::expect_identical(
+    resampling_groups(c("x", NA, "x", "", "y"), 5L),
+    c(1L, 2L, 1L, 3L, 4L)
+  )
+  testthat::expect_identical(resampling_groups(NULL, 3L), 1:3)
+  sp <- Spectra::Spectra(make_two_class_df(GRP = c("g", "g", "h", NA)))
+  fit <- list(groups = c(1L, 1L, 2L, 3L))
+  testthat::expect_identical(
+    cv_groups(sp, fit, list(cv_group = "GRP")),
+    c("g", "g", "h", NA)
+  )
+  testthat::expect_null(cv_groups(sp, fit, list(validate = FALSE)))
+  testthat::expect_null(cv_groups(
+    sp,
+    fit,
+    list(validate = TRUE, control = list(cv_grouping = "spectrum"))
+  ))
+  testthat::expect_identical(
+    cv_groups(sp, fit, list(validate = TRUE, control = list())),
+    fit$groups
+  )
+  tab <- data.frame(skeleton = "A")
+  testthat::expect_identical(
+    add_cv_column(tab, list(cv_folds = 2L), NULL)$cv_mcc,
+    0
+  )
+  testthat::expect_null(
+    add_cv_column(tab, list(cv_folds = 2L, validate = TRUE), 1)$cv_mcc
+  )
+})
+
+testthat::test_that("plain cv_folds and validate agree on default rules", {
+  df <- make_planted_df()
+  df$GRP <- rep(sprintf("g%02d", 1:12), each = 2L)
+  args <- list(
+    spectra = df,
+    export = NULL,
+    n_skel_min = 5L,
+    n_spec_min = 2L,
+    ppm = 0,
+    cv_folds = 4L,
+    cv_group = "GRP"
+  )
+  plain <- do.call(spectra_to_queries, args)
+  full <- do.call(
+    spectra_to_queries,
+    c(args, list(validate = TRUE, control = list(n_perm = 1L, n_boot = 1L)))
+  )
+  testthat::expect_identical(colnames(plain)[5L], "cv_mcc")
+  testthat::expect_identical(
+    plain$cv_mcc,
+    full$cv_mcc[match(plain$skeleton, full$skeleton)]
+  )
+  ext <- do.call(
+    spectra_to_queries,
+    utils::modifyList(args, list(precursor_range = TRUE))
+  )
+  testthat::expect_identical(ext$cv_mcc, plain$cv_mcc)
+  testthat::expect_error(
+    do.call(
+      spectra_to_queries,
+      utils::modifyList(
+        args,
+        list(cv_folds = NULL, validate = TRUE, cv_group = "NOPE")
+      )
+    ),
+    class = "stq_input_error"
+  )
 })
 
 testthat::test_that("group label permutation preserves sizes and coherence", {
@@ -425,4 +505,36 @@ testthat::test_that("report helpers compute ratios and FDR", {
     colnames(format_report(NULL, list(report = "basic"))),
     c("skeleton", "mcc", "combined_ions", "massql")
   )
+})
+
+testthat::test_that("discovery core reports stages and empty pools", {
+  sp <- Spectra::Spectra(make_planted_df())
+  args <- list(
+    mia_spectra = sp,
+    dalton = 0.01,
+    decimals = 4L,
+    intensity_min = 0.0,
+    ions_max = 2L,
+    n_skel_min = 5L,
+    n_spec_min = 2L,
+    ppm = 0.0,
+    mcc_min = 0.0,
+    precision_min = 0.0,
+    recall_min = 0.0,
+    zero_val = 0.0,
+    mrmr_redundancy_weight = 0.3
+  )
+  testthat::expect_message(
+    res <- do.call(
+      discover_skeleton_queries,
+      c(args, list(on_stage = message))
+    ),
+    "Searching ion combinations."
+  )
+  testthat::expect_identical(sort(res$skeleton), c("A", "B", "C"))
+  none <- do.call(
+    discover_skeleton_queries,
+    utils::modifyList(args, list(n_skel_min = 50L))
+  )
+  testthat::expect_identical(none, empty_query_table())
 })
