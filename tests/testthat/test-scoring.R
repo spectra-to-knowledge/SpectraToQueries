@@ -320,10 +320,13 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
           },
           numeric(1L)
         )
-        bk <- which.max(mccs_k)
-        if (mccs_k[bk] > active_mcc[bk] && mccs_k[bk] > cand_mcc[rem[r_i]]) {
-          best_c[r_i] <- mccs_k[bk]
-          best_k_vec[r_i] <- bk
+        valid_k <- which(mccs_k > active_mcc)
+        if (length(valid_k) > 0L) {
+          bk <- valid_k[which.max(mccs_k[valid_k])]
+          if (mccs_k[bk] > cand_mcc[rem[r_i]]) {
+            best_c[r_i] <- mccs_k[bk]
+            best_k_vec[r_i] <- bk
+          }
         }
       }
       bp <- which.max(best_c - weight * red)
@@ -386,7 +389,9 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     }
   }
 
-  # Counterexample where MCC(1&3) > MCC(2&3) yet MCC(1&3) < MCC(1)
+  # Counterexample where MCC(1&3) > MCC(2&3) yet MCC(1&3) < MCC(1),
+  # and MCC(2&3) > MCC(4) > max(MCC(2), MCC(3)): non-improving 1&3 must NOT
+  # shadow strictly improving 2&3 in the incremental conjunction cache.
   mat_ce <- matrix(FALSE, nrow = 20L, ncol = 4L)
   mat_ce[c(1:8, 9), 1L] <- TRUE
   mat_ce[c(1:4, 10:13), 2L] <- TRUE
@@ -402,6 +407,34 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     numeric(1L)
   )
   rec_ce <- tp_ce / 8
+  mcc_13 <- oracle_mcc(
+    sum((mat_ce[, 1L] & mat_ce[, 3L])[grp_ce]),
+    sum((mat_ce[, 1L] & mat_ce[, 3L])[!grp_ce]),
+    8,
+    20
+  )
+  mcc_23 <- oracle_mcc(
+    sum((mat_ce[, 2L] & mat_ce[, 3L])[grp_ce]),
+    sum((mat_ce[, 2L] & mat_ce[, 3L])[!grp_ce]),
+    8,
+    20
+  )
+  testthat::expect_true(mcc_13 > mcc_23 && mcc_13 < mcc_ce[1L])
+  testthat::expect_true(
+    mcc_23 > mcc_ce[4L] && mcc_ce[4L] > max(mcc_ce[2L], mcc_ce[3L])
+  )
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = c(1L, 2L),
+      cand_mcc = mcc_ce,
+      sub_mat = mat_ce,
+      neg_mat = mat_ce[!grp_ce, , drop = FALSE],
+      is_group = grp_ce,
+      ions_max = 3L,
+      mrmr_redundancy_weight = 0
+    ),
+    c(1L, 2L, 3L)
+  )
   testthat::expect_identical(
     select_mrmr_ions(
       colnames(mat_ce),

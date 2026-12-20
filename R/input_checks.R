@@ -106,7 +106,9 @@ validate_stq_inputs <- function(
   recall_min,
   zero_val,
   mrmr_redundancy_weight = default_mrmr_redundancy_weight,
-  verbose = FALSE
+  verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL
 ) {
   valid_spectra <- is.null(spectra) ||
     is.data.frame(spectra) ||
@@ -136,6 +138,12 @@ validate_stq_inputs <- function(
   check_num(mrmr_redundancy_weight, "mrmr_redundancy_weight", lower = 0)
   if (!is.logical(verbose) || length(verbose) != 1L || is.na(verbose)) {
     abort_input("`verbose` must be a single non-NA logical value.")
+  }
+  if (!is.null(cv_folds)) {
+    check_num(cv_folds, "cv_folds", lower = 2, whole = TRUE)
+  }
+  if (!is.null(cv_group) && !is_non_empty_string(cv_group)) {
+    abort_input("`cv_group` must be NULL or a non-empty character string.")
   }
   invisible(TRUE)
 }

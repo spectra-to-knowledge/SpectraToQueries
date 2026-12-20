@@ -781,3 +781,45 @@ testthat::test_that("filter_finite_mz and preprocess_spectra clean bad m/z", {
   testthat::expect_identical(unname(pks_clean[[1L]][, "mz"]), c(100.0, 200.0))
   testthat::expect_identical(unname(pks_clean[[2L]][, "mz"]), c(100.0, 150.0))
 })
+
+testthat::test_that("bounded-diameter consensus aligns 100% of MIADB peaks", {
+  # Single-peak edge case and exact duplicate aggregation
+  sp_1 <- Spectra::Spectra(make_spectra_df("A", list(123.456), list(50.0)))
+  cp_1 <- compute_consensus_peaks(sp_1, dalton = 0.01, ppm = 30)
+  testthat::expect_equal(unname(cp_1[, "mz"]), 123.456, tolerance = 1e-12)
+  testthat::expect_equal(unname(cp_1[, "intensity"]), 50.0, tolerance = 1e-12)
+
+  # Separated clusters: harmonize_mzs is strictly idempotent
+  df_sep <- make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 200.0, 300.0), c(100.004, 200.002, 300.006)),
+    list(c(10, 50, 100), c(30, 50, 100))
+  )
+  sp_sep_1 <- harmonize_mzs(Spectra::Spectra(df_sep), dalton = 0.01, ppm = 30)
+  sp_sep_2 <- harmonize_mzs(sp_sep_1, dalton = 0.01, ppm = 30)
+  testthat::expect_identical(
+    as.list(Spectra::mz(sp_sep_2)),
+    as.list(Spectra::mz(sp_sep_1))
+  )
+
+  # MIADB: 0% unaligned peaks, every shift <= tol(centroid), perm-invariant
+  sp_mia <- preprocess_spectra(
+    Spectra::Spectra(load_miadb_df()),
+    dalton = 0.01,
+    ppm = 30,
+    intensity_min = 0
+  )
+  cp_mia <- compute_consensus_peaks(sp_mia, dalton = 0.01, ppm = 30)
+  sp_mia_h <- harmonize_mzs(sp_mia, dalton = 0.01, ppm = 30)
+  raw_mzs <- unlist(as.list(Spectra::mz(sp_mia)), use.names = FALSE)
+  aligned_mzs <- unlist(as.list(Spectra::mz(sp_mia_h)), use.names = FALSE)
+  testthat::expect_true(all(aligned_mzs %in% cp_mia[, "mz"]))
+  testthat::expect_true(
+    all(abs(aligned_mzs - raw_mzs) <= mz_tolerance(aligned_mzs, 0.01, 30))
+  )
+
+  set.seed(19L)
+  perm <- sample.int(length(sp_mia))
+  cp_perm <- compute_consensus_peaks(sp_mia[perm], dalton = 0.01, ppm = 30)
+  testthat::expect_equal(cp_perm, cp_mia, tolerance = 1e-12)
+})

@@ -33,12 +33,11 @@ collapse_feature_cols <- function(feature_mat, groups) {
 #'
 #' @description Replaces each column m/z `c` of a spectra x m/z feature matrix
 #'   by the weighted mean of the consensus peaks of `spectra` (from
-#'   [Spectra::combinePeaksData()]) within `dalton + mz * ppm / 1e6` of `c`,
-#'   using `max(0, intensity) + 1` weights. This matches
-#'   `Spectra::combinePeaksData(..., weighted = TRUE)` (`w + 1` weighting,
-#'   retaining zero-intensity peaks in the centroid), while clamping negative
-#'   intensities at `0` so weights remain strictly positive (`>= 1`). Columns
-#'   whose refined m/z values round to the same value at `decimals` are summed.
+#'   `compute_consensus_peaks()`) within `dalton + mz * ppm / 1e6` of `c`,
+#'   using `max(0, intensity) + 1` weights (retaining zero-intensity peaks in
+#'   the centroid while clamping negative intensities at `0` so weights remain
+#'   strictly positive, `>= 1`). Columns whose refined m/z values round to the
+#'   same value at `decimals` are summed.
 #'
 #' @param feature_mat Spectra x m/z intensity matrix
 #' @param spectra `Spectra` object the matrix was built from
@@ -84,7 +83,7 @@ refine_feature_mzs <- function(
     search_tol <- max_tol + search_window_pad(max(abs(all_mzs)))
     left_bounds <- pmax(1L, findInterval(old_colnames - search_tol, all_mzs))
     right_bounds <- findInterval(old_colnames + search_tol, all_mzs)
-    # Match Spectra::combinePeaksData(weighted = TRUE) w + 1 weights,
+    # Match compute_consensus_peaks() w + 1 weights,
     # clamping negative intensities so weights stay >= 1.
     w_all <- pmax(0, all_ints) + consensus_weight_offset
     wmz_all <- all_mzs * w_all

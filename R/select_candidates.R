@@ -87,6 +87,7 @@ select_hitting_set_ions <- function(cand_recall, neg_mat, ions_max) {
 update_conj_cache <- function(
   cache,
   ac_vec,
+  ac_mcc,
   k_id,
   remaining,
   is_group,
@@ -109,7 +110,7 @@ update_conj_cache <- function(
     numeric(length(remaining))
   }
   mcc_v <- calc_mcc_vec(tp_v, fp_v, n_pos, total_spectra)
-  better <- mcc_v > cache$mcc[remaining]
+  better <- mcc_v > ac_mcc & mcc_v > cache$mcc[remaining]
   if (any(better)) {
     idx_b <- remaining[better]
     cache$mcc[idx_b] <- mcc_v[better]
@@ -174,7 +175,7 @@ select_forward_mrmr_ions <- function(
   active_conjs[seq_len(n_sel)] <- lapply(selected, function(idx) sub_mat[, idx])
   active_mccs[seq_len(n_sel)] <- cand_mcc[selected]
 
-  # Track raw which.max(mccs_k) across active conjunctions incrementally
+  # Track best strictly improving conjunction (mcc(a&c) > mcc(a)) per candidate
   cache <- new.env(parent = emptyenv())
   cache$mcc <- rep(-Inf, n_unique)
   cache$k <- integer(n_unique)
@@ -183,6 +184,7 @@ select_forward_mrmr_ions <- function(
     update_conj_cache(
       cache,
       active_conjs[[k_id]],
+      active_mccs[k_id],
       k_id,
       remaining,
       is_group,
@@ -201,9 +203,7 @@ select_forward_mrmr_ions <- function(
     redundancy <- if (use_phi) phi_st$phi_sum[remaining] / n_sel else 0.0
     rk <- cache$k[remaining]
     rmcc <- cache$mcc[remaining]
-    improved <- rk > 0L &
-      rmcc > active_mccs[pmax(1L, rk)] &
-      rmcc > cand_mcc[remaining]
+    improved <- rk > 0L & rmcc > cand_mcc[remaining]
     best_conj_mcc <- cand_mcc[remaining]
     best_conj_mcc[improved] <- rmcc[improved]
     best_conj_k <- integer(length(remaining))
@@ -238,6 +238,7 @@ select_forward_mrmr_ions <- function(
     update_conj_cache(
       cache,
       chosen_vec,
+      cand_mcc[chosen],
       n_active,
       remaining,
       is_group,
@@ -256,6 +257,7 @@ select_forward_mrmr_ions <- function(
       update_conj_cache(
         cache,
         conj_vec,
+        best_conj_mcc[best_pos],
         n_active,
         remaining,
         is_group,

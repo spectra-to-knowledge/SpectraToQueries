@@ -2,24 +2,24 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
   raw_res <- spectra_to_queries(export = NULL)
   expected_raw <- data.frame(
     skeleton = c(
-      "Lapidilectine",
       "Cinchona",
+      "Lapidilectine",
       "Ajmalicinespiro",
       "Corynantheanspiro",
       "Chanofruticosinate",
-      "Kopsane",
-      "Sarpagine",
-      "Vobasine",
       "Macroline",
+      "Kopsane",
+      "Vobasine",
       "Akuammiline",
+      "Sarpagine",
+      "Ervatamia",
       "Eburna",
-      "Strychnidine",
       "Akuammicine",
       "Iboga",
       "Aspidosperma",
-      "Aspidofractane",
       "Ajmalicine",
-      "Ervatamia",
+      "Aspidofractane",
+      "Strychnidine",
       "Ajmaline",
       "Yohimbinoid",
       "Corynanthean"
@@ -30,143 +30,147 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       0.9559,
       0.9114,
       0.8139,
+      0.8139,
       0.7722,
-      0.7415,
-      0.7059,
-      0.6733,
+      0.7624,
       0.6678,
+      0.6519,
+      0.6505,
       0.6463,
-      0.6264,
       0.6026,
       0.5963,
       0.5681,
       0.5681,
       0.5681,
-      0.5303,
+      0.5417,
       0.5156,
       0.5144,
-      0.3872
+      0.3288
     ),
     combined_ions = c(
-      "223.0805_nl & 253.0909_nl",
-      "134.0957_frag & 137.1209_nl & 166.1226_nl",
-      "124.0426_frag & 227.115_nl",
-      "172.1086_nl & 270.1587_nl",
-      "210.0999_frag & 88.0173_nl",
-      "135.0664_frag & 277.0971_frag",
-      "134.0597_frag & 151.0527_frag & 106.0712_nl & 134.088_nl",
-      "152.0603_frag & 188.1291_nl",
-      "131.085_frag & 144.1059_frag & 169.0841_frag",
-      "191.0968_frag & 120.068_nl",
-      "77.0842_nl & 107.0593_nl",
-      "294.1048_frag & 144.1014_nl",
-      "196.1118_frag & 17.0067_nl",
-      "150.1262_frag & 101.1184_nl",
+      "129.047_frag & 134.0957_frag",
+      "129.0686_frag & 155.0727_frag & 253.0902_nl",
+      "124.0426_frag & 227.1165_nl",
+      "129.047_frag & 227.1493_nl",
+      "210.091_frag & 88.0173_nl",
+      "131.0697_frag & 182.1173_frag & 220.1232_nl",
+      "136.0755_frag & 320.1035_frag",
+      "166.0747_frag & 205.1135_nl & 238.1363_nl",
+      "191.0968_frag & 106.0623_nl",
+      "106.0642_frag & 134.0597_frag & 151.0543_frag & 106.0623_nl",
+      "109.0846_frag & 128.0571_frag & 129.0686_frag & 140.108_frag",
+      "48.0577_nl & 106.0623_nl",
+      "196.1103_frag & 17.0069_nl",
+      "150.1262_frag & 123.1001_nl",
       "168.1938_frag",
-      "277.1246_frag & 367.1656_frag",
-      "172.0749_frag & 230.1189_frag & 253.133_nl",
-      "140.108_frag & 226.1185_nl",
-      "394.1874_nl",
-      "212.1303_frag & 212.1221_nl",
-      "143.065_nl & 169.1433_nl"
+      "159.0675_frag & 172.0751_frag & 230.1189_frag",
+      "252.1018_frag & 317.1174_frag & 150.0531_nl",
+      "252.0818_frag & 144.1034_nl",
+      "394.1877_nl",
+      "212.1303_frag & 212.1272_nl",
+      "171.1588_nl"
     ),
     massql = c(
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2NL=223.0805:TOLERANCEMZ=0.01 AND MS2NL=253.0909:TOLERANCEMZ=0.01"
+        "MS2PROD=129.047:TOLERANCEMZ=0.013872 AND",
+        "MS2PROD=134.0957:TOLERANCEMZ=0.014023"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=134.0957:TOLERANCEMZ=0.014023 AND",
-        "MS2NL=137.1209:TOLERANCEMZ=0.01 AND MS2NL=166.1226:TOLERANCEMZ=0.01"
+        "MS2PROD=129.0686:TOLERANCEMZ=0.013873 AND",
+        "MS2PROD=155.0727:TOLERANCEMZ=0.014653 AND",
+        "MS2NL=253.0902:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=124.0426:TOLERANCEMZ=0.013722 AND",
-        "MS2NL=227.115:TOLERANCEMZ=0.01"
+        "MS2NL=227.1165:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2NL=172.1086:TOLERANCEMZ=0.01 AND MS2NL=270.1587:TOLERANCEMZ=0.01"
+        "MS2PROD=129.047:TOLERANCEMZ=0.013872 AND",
+        "MS2NL=227.1493:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=210.0999:TOLERANCEMZ=0.016303 AND",
+        "MS2PROD=210.091:TOLERANCEMZ=0.016303 AND",
         "MS2NL=88.0173:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=135.0664:TOLERANCEMZ=0.014052 AND",
-        "MS2PROD=277.0971:TOLERANCEMZ=0.018313"
+        "MS2PROD=131.0697:TOLERANCEMZ=0.013933 AND",
+        "MS2PROD=182.1173:TOLERANCEMZ=0.015464 AND",
+        "MS2NL=220.1232:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=134.0597:TOLERANCEMZ=0.014022 AND",
-        "MS2PROD=151.0527:TOLERANCEMZ=0.014532 AND",
-        "MS2NL=106.0712:TOLERANCEMZ=0.01 AND MS2NL=134.088:TOLERANCEMZ=0.01"
+        "MS2PROD=136.0755:TOLERANCEMZ=0.014083 AND",
+        "MS2PROD=320.1035:TOLERANCEMZ=0.019604"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=152.0603:TOLERANCEMZ=0.014562 AND",
-        "MS2NL=188.1291:TOLERANCEMZ=0.01"
-      ),
-      paste(
-        "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=131.085:TOLERANCEMZ=0.013933 AND",
-        "MS2PROD=144.1059:TOLERANCEMZ=0.014324 AND",
-        "MS2PROD=169.0841:TOLERANCEMZ=0.015073"
+        "MS2PROD=166.0747:TOLERANCEMZ=0.014983 AND",
+        "MS2NL=205.1135:TOLERANCEMZ=0.01 AND MS2NL=238.1363:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=191.0968:TOLERANCEMZ=0.015733 AND",
-        "MS2NL=120.068:TOLERANCEMZ=0.01"
+        "MS2NL=106.0623:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2NL=77.0842:TOLERANCEMZ=0.01 AND MS2NL=107.0593:TOLERANCEMZ=0.01"
+        "MS2PROD=106.0642:TOLERANCEMZ=0.013182 AND",
+        "MS2PROD=134.0597:TOLERANCEMZ=0.014022 AND",
+        "MS2PROD=151.0543:TOLERANCEMZ=0.014532 AND",
+        "MS2NL=106.0623:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=294.1048:TOLERANCEMZ=0.018824 AND",
-        "MS2NL=144.1014:TOLERANCEMZ=0.01"
+        "MS2PROD=109.0846:TOLERANCEMZ=0.013273 AND",
+        "MS2PROD=128.0571:TOLERANCEMZ=0.013842 AND",
+        "MS2PROD=129.0686:TOLERANCEMZ=0.013873 AND",
+        "MS2PROD=140.108:TOLERANCEMZ=0.014204"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=196.1118:TOLERANCEMZ=0.015884 AND",
-        "MS2NL=17.0067:TOLERANCEMZ=0.01"
+        "MS2NL=48.0577:TOLERANCEMZ=0.01 AND MS2NL=106.0623:TOLERANCEMZ=0.01"
+      ),
+      paste(
+        "QUERY scaninfo(MS2DATA) WHERE",
+        "MS2PROD=196.1103:TOLERANCEMZ=0.015884 AND",
+        "MS2NL=17.0069:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=150.1262:TOLERANCEMZ=0.014504 AND",
-        "MS2NL=101.1184:TOLERANCEMZ=0.01"
+        "MS2NL=123.1001:TOLERANCEMZ=0.01"
       ),
       "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.1938:TOLERANCEMZ=0.015046",
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=277.1246:TOLERANCEMZ=0.018314 AND",
-        "MS2PROD=367.1656:TOLERANCEMZ=0.021015"
+        "MS2PROD=159.0675:TOLERANCEMZ=0.014773 AND",
+        "MS2PROD=172.0751:TOLERANCEMZ=0.015163 AND",
+        "MS2PROD=230.1189:TOLERANCEMZ=0.016904"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=172.0749:TOLERANCEMZ=0.015163 AND",
-        "MS2PROD=230.1189:TOLERANCEMZ=0.016904 AND",
-        "MS2NL=253.133:TOLERANCEMZ=0.01"
+        "MS2PROD=252.1018:TOLERANCEMZ=0.017564 AND",
+        "MS2PROD=317.1174:TOLERANCEMZ=0.019514 AND",
+        "MS2NL=150.0531:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=140.108:TOLERANCEMZ=0.014204 AND",
-        "MS2NL=226.1185:TOLERANCEMZ=0.01"
+        "MS2PROD=252.0818:TOLERANCEMZ=0.017563 AND",
+        "MS2NL=144.1034:TOLERANCEMZ=0.01"
       ),
-      "QUERY scaninfo(MS2DATA) WHERE MS2NL=394.1874:TOLERANCEMZ=0.01",
+      "QUERY scaninfo(MS2DATA) WHERE MS2NL=394.1877:TOLERANCEMZ=0.01",
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=212.1303:TOLERANCEMZ=0.016364 AND",
-        "MS2NL=212.1221:TOLERANCEMZ=0.01"
+        "MS2NL=212.1272:TOLERANCEMZ=0.01"
       ),
-      paste(
-        "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2NL=143.065:TOLERANCEMZ=0.01 AND MS2NL=169.1433:TOLERANCEMZ=0.01"
-      )
+      "QUERY scaninfo(MS2DATA) WHERE MS2NL=171.1588:TOLERANCEMZ=0.01"
     ),
     stringsAsFactors = FALSE
   )
@@ -183,15 +187,15 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       "Ajmalicinespiro.Corynantheanspiro",
       "Chanofruticosinate",
       "Kopsane",
+      "Akagerane.Macroline",
       "Akuammiline.Vincorinan",
       "Eburna",
       "Sarpagine.Vobasine",
-      "Strychnidine",
-      "Akagerane.Macroline",
-      "Akuammicine.Condylocarpan",
-      "Arboricininan.Antirhinan.Vallesiachotaman",
       "Quebrachamine.Andranginan.Iboga",
       "Ervatamia.Indolocinchona",
+      "Akuammicine.Condylocarpan",
+      "Strychnidine",
+      "Arboricininan.Antirhinan.Vallesiachotaman",
       "Ajmaline.Apogeissoschizane",
       "Leuconoxane.Secoaspidosperma.Aspidofractane.Aspidosperma",
       "Yohimbinoid.Arboricinan.Corynanthean.Ajmalicine.Arbophyllininan"
@@ -202,122 +206,123 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       0.8234,
       0.8139,
       0.7722,
-      0.6992,
+      0.7523,
+      0.6508,
       0.6463,
-      0.6367,
-      0.6264,
-      0.6207,
+      0.6394,
+      0.6105,
+      0.6075,
       0.5502,
+      0.5417,
       0.5303,
-      0.526,
-      0.4953,
       0.4929,
-      0.4338,
-      0.3866
+      0.3655,
+      0.3435
     ),
     combined_ions = c(
-      "134.0957_frag & 137.1209_nl & 166.1226_nl",
-      "240.0973_frag & 199.0833_nl & 223.0805_nl",
-      "132.0446_frag & 142.0647_frag & 253.133_nl",
-      "210.0999_frag & 88.0173_nl",
-      "135.0664_frag & 277.0971_frag",
-      "191.0968_frag & 204.0649_frag & 133.0745_nl",
-      "77.0842_nl & 107.0593_nl",
-      "164.068_frag & 217.1126_nl",
-      "294.1048_frag & 144.1014_nl",
-      "131.085_frag & 144.1059_frag & 169.0841_frag",
-      "196.1118_frag & 17.0067_nl",
-      "107.049_frag & 154.1757_frag",
-      "116.0538_frag & 138.1283_nl",
-      "140.108_frag & 226.1185_nl",
-      "394.1874_nl",
-      "217.0881_frag & 253.1163_frag & 309.1728_frag",
-      "145.0882_frag & 143.065_nl"
+      "129.047_frag & 134.0957_frag",
+      "129.0686_frag & 240.1014_frag & 199.0907_nl",
+      "132.0446_frag & 142.0647_frag & 253.1312_nl",
+      "210.091_frag & 88.0173_nl",
+      "136.0755_frag & 320.1035_frag",
+      "131.0697_frag & 182.1173_frag & 220.1232_nl",
+      "122.0962_frag & 194.0605_frag & 216.0891_frag & 167.0932_nl",
+      "48.0577_nl & 106.0623_nl",
+      "108.0802_frag & 136.0755_frag & 144.0806_frag & 151.0543_frag",
+      "121.0888_frag & 188.1055_frag & 196.0759_frag",
+      "109.0846_frag & 128.0571_frag & 129.0686_frag & 140.108_frag",
+      "196.1103_frag & 17.0069_nl",
+      "252.0818_frag & 144.1034_nl",
+      "121.0604_frag & 154.1757_frag",
+      "394.1877_nl",
+      "168.1938_frag",
+      "143.0722_nl & 239.1505_nl"
     ),
     massql = c(
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=134.0957:TOLERANCEMZ=0.014023 AND",
-        "MS2NL=137.1209:TOLERANCEMZ=0.01 AND MS2NL=166.1226:TOLERANCEMZ=0.01"
+        "MS2PROD=129.047:TOLERANCEMZ=0.013872 AND",
+        "MS2PROD=134.0957:TOLERANCEMZ=0.014023"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=240.0973:TOLERANCEMZ=0.017203 AND",
-        "MS2NL=199.0833:TOLERANCEMZ=0.01 AND MS2NL=223.0805:TOLERANCEMZ=0.01"
+        "MS2PROD=129.0686:TOLERANCEMZ=0.013873 AND",
+        "MS2PROD=240.1014:TOLERANCEMZ=0.017204 AND",
+        "MS2NL=199.0907:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=132.0446:TOLERANCEMZ=0.013962 AND",
         "MS2PROD=142.0647:TOLERANCEMZ=0.014262 AND",
-        "MS2NL=253.133:TOLERANCEMZ=0.01"
+        "MS2NL=253.1312:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=210.0999:TOLERANCEMZ=0.016303 AND",
+        "MS2PROD=210.091:TOLERANCEMZ=0.016303 AND",
         "MS2NL=88.0173:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=135.0664:TOLERANCEMZ=0.014052 AND",
-        "MS2PROD=277.0971:TOLERANCEMZ=0.018313"
+        "MS2PROD=136.0755:TOLERANCEMZ=0.014083 AND",
+        "MS2PROD=320.1035:TOLERANCEMZ=0.019604"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=191.0968:TOLERANCEMZ=0.015733 AND",
-        "MS2PROD=204.0649:TOLERANCEMZ=0.016122 AND",
-        "MS2NL=133.0745:TOLERANCEMZ=0.01"
+        "MS2PROD=131.0697:TOLERANCEMZ=0.013933 AND",
+        "MS2PROD=182.1173:TOLERANCEMZ=0.015464 AND",
+        "MS2NL=220.1232:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2NL=77.0842:TOLERANCEMZ=0.01 AND MS2NL=107.0593:TOLERANCEMZ=0.01"
+        "MS2PROD=122.0962:TOLERANCEMZ=0.013663 AND",
+        "MS2PROD=194.0605:TOLERANCEMZ=0.015822 AND",
+        "MS2PROD=216.0891:TOLERANCEMZ=0.016483 AND",
+        "MS2NL=167.0932:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=164.068:TOLERANCEMZ=0.014923 AND",
-        "MS2NL=217.1126:TOLERANCEMZ=0.01"
+        "MS2NL=48.0577:TOLERANCEMZ=0.01 AND MS2NL=106.0623:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=294.1048:TOLERANCEMZ=0.018824 AND",
-        "MS2NL=144.1014:TOLERANCEMZ=0.01"
+        "MS2PROD=108.0802:TOLERANCEMZ=0.013243 AND",
+        "MS2PROD=136.0755:TOLERANCEMZ=0.014083 AND",
+        "MS2PROD=144.0806:TOLERANCEMZ=0.014323 AND",
+        "MS2PROD=151.0543:TOLERANCEMZ=0.014532"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=131.085:TOLERANCEMZ=0.013933 AND",
-        "MS2PROD=144.1059:TOLERANCEMZ=0.014324 AND",
-        "MS2PROD=169.0841:TOLERANCEMZ=0.015073"
+        "MS2PROD=121.0888:TOLERANCEMZ=0.013633 AND",
+        "MS2PROD=188.1055:TOLERANCEMZ=0.015644 AND",
+        "MS2PROD=196.0759:TOLERANCEMZ=0.015883"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=196.1118:TOLERANCEMZ=0.015884 AND",
-        "MS2NL=17.0067:TOLERANCEMZ=0.01"
+        "MS2PROD=109.0846:TOLERANCEMZ=0.013273 AND",
+        "MS2PROD=128.0571:TOLERANCEMZ=0.013842 AND",
+        "MS2PROD=129.0686:TOLERANCEMZ=0.013873 AND",
+        "MS2PROD=140.108:TOLERANCEMZ=0.014204"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=107.049:TOLERANCEMZ=0.013212 AND",
+        "MS2PROD=196.1103:TOLERANCEMZ=0.015884 AND",
+        "MS2NL=17.0069:TOLERANCEMZ=0.01"
+      ),
+      paste(
+        "QUERY scaninfo(MS2DATA) WHERE",
+        "MS2PROD=252.0818:TOLERANCEMZ=0.017563 AND",
+        "MS2NL=144.1034:TOLERANCEMZ=0.01"
+      ),
+      paste(
+        "QUERY scaninfo(MS2DATA) WHERE",
+        "MS2PROD=121.0604:TOLERANCEMZ=0.013632 AND",
         "MS2PROD=154.1757:TOLERANCEMZ=0.014626"
       ),
+      "QUERY scaninfo(MS2DATA) WHERE MS2NL=394.1877:TOLERANCEMZ=0.01",
+      "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.1938:TOLERANCEMZ=0.015046",
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=116.0538:TOLERANCEMZ=0.013482 AND",
-        "MS2NL=138.1283:TOLERANCEMZ=0.01"
-      ),
-      paste(
-        "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=140.108:TOLERANCEMZ=0.014204 AND",
-        "MS2NL=226.1185:TOLERANCEMZ=0.01"
-      ),
-      "QUERY scaninfo(MS2DATA) WHERE MS2NL=394.1874:TOLERANCEMZ=0.01",
-      paste(
-        "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=217.0881:TOLERANCEMZ=0.016513 AND",
-        "MS2PROD=253.1163:TOLERANCEMZ=0.017594 AND",
-        "MS2PROD=309.1728:TOLERANCEMZ=0.019276"
-      ),
-      paste(
-        "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=145.0882:TOLERANCEMZ=0.014353 AND",
-        "MS2NL=143.065:TOLERANCEMZ=0.01"
+        "MS2NL=143.0722:TOLERANCEMZ=0.01 AND MS2NL=239.1505:TOLERANCEMZ=0.01"
       )
     ),
     stringsAsFactors = FALSE
@@ -338,23 +343,21 @@ testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
   testthat::expect_equal(
     res_ppm,
     data.frame(
-      skeleton = c("Iboga", "Aspidosperma", "Corynanthean"),
-      mcc = c(0.6896, 0.6576, 0.4588),
+      skeleton = c("Aspidosperma", "Iboga", "Corynanthean"),
+      mcc = c(0.6576, 0.6216, 0.5471),
       combined_ions = c(
-        "147.0703_frag & 198.0893_frag",
         "167.096_nl",
-        "116.0571_frag & 143.0735_nl"
+        "195.0966_frag",
+        "115.0538_frag & 117.0688_frag & 130.0646_frag"
       ),
       massql = c(
-        paste(
-          "QUERY scaninfo(MS2DATA) WHERE",
-          "MS2PROD=147.0703:TOLERANCEPPM=30 AND",
-          "MS2PROD=198.0893:TOLERANCEPPM=30"
-        ),
         "QUERY scaninfo(MS2DATA) WHERE MS2NL=167.096:TOLERANCEPPM=30",
+        "QUERY scaninfo(MS2DATA) WHERE MS2PROD=195.0966:TOLERANCEPPM=30",
         paste(
           "QUERY scaninfo(MS2DATA) WHERE",
-          "MS2PROD=116.0571:TOLERANCEPPM=30 AND MS2NL=143.0735:TOLERANCEPPM=30"
+          "MS2PROD=115.0538:TOLERANCEPPM=30 AND",
+          "MS2PROD=117.0688:TOLERANCEPPM=30 AND",
+          "MS2PROD=130.0646:TOLERANCEPPM=30"
         )
       ),
       stringsAsFactors = FALSE
@@ -376,8 +379,8 @@ testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
       mcc = c(0.6947, 0.6896, 0.5021),
       combined_ions = c(
         "134.0951_frag & 199.1217_nl",
-        "121.0922_frag & 224.1051_frag",
-        "116.0562_frag & 143.0735_nl"
+        "121.0935_frag & 224.1045_frag",
+        "116.0562_frag & 143.0731_nl"
       ),
       massql = c(
         paste(
@@ -387,13 +390,13 @@ testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
         ),
         paste(
           "QUERY scaninfo(MS2DATA) WHERE",
-          "MS2PROD=121.0922:TOLERANCEMZ=0.01 AND",
-          "MS2PROD=224.1051:TOLERANCEMZ=0.01"
+          "MS2PROD=121.0935:TOLERANCEMZ=0.01 AND",
+          "MS2PROD=224.1045:TOLERANCEMZ=0.01"
         ),
         paste(
           "QUERY scaninfo(MS2DATA) WHERE",
           "MS2PROD=116.0562:TOLERANCEMZ=0.01 AND",
-          "MS2NL=143.0735:TOLERANCEMZ=0.01"
+          "MS2NL=143.0731:TOLERANCEMZ=0.01"
         )
       ),
       stringsAsFactors = FALSE

@@ -19,7 +19,9 @@ spectra_to_queries(
   recall_min = 0,
   zero_val = 0,
   mrmr_redundancy_weight = 0.3,
-  verbose = FALSE
+  verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL
 )
 }
 \arguments{
@@ -79,11 +81,24 @@ lower grouped mean MCC.}
 
 \item{verbose}{Logical scalar; if \code{TRUE}, prints pipeline progress messages.
 Default is \code{FALSE}.}
+
+\item{cv_folds}{Optional integer scalar (\verb{>= 2}) enabling deterministic
+stratified k-fold cross-validation. When non-\code{NULL}, appends a \code{cv_mcc}
+column containing pooled out-of-fold MCC (rounded to \code{decimals}) evaluated
+against queries discovered independently on each training fold. Default is
+\code{NULL} (no cross-validation).}
+
+\item{cv_group}{Optional non-empty character string naming a metadata column
+in \code{spectra} (e.g., an InChIKey connectivity block or scaffold ID) whose
+identical non-\code{NA}, non-empty values are kept strictly within the same CV
+fold to prevent structural leakage. Ignored when \code{cv_folds} is \code{NULL}.
+Default is \code{NULL}.}
 }
 \value{
 Invisibly returns a \code{data.frame} with columns \code{skeleton}, \code{mcc},
-\code{combined_ions}, and \code{massql}, and writes the TSV table to \code{export} when
-\code{export} is non-\code{NULL}.
+\code{combined_ions}, and \code{massql} (plus \code{cv_mcc} when \code{cv_folds} is
+non-\code{NULL}), and writes the TSV table to \code{export} when \code{export} is
+non-\code{NULL}.
 }
 \description{
 Converts tandem mass spectra into diagnostic fragment (\verb{_frag})
