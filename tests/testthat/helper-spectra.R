@@ -47,3 +47,35 @@ make_miadb_subset <- function(
   df <- load_miadb_df()
   df[df$SKELETON %in% skeletons, , drop = FALSE]
 }
+
+make_formula_df <- function() {
+  inchi <- "InChI=1S/C10H12N2/c1-2-11-12-9-7-5-3-4-6-8-10-9/h3-8,11-12H,2H2,1H3"
+  ion <- list(counts = c(C = 10L, H = 13L, N = 2L), charge = 1L)
+  prec <- formula_mass(ion$counts) - electron_mass()
+  f1 <- formula_mass(c(C = 10L, H = 10L, N = 1L)) - electron_mass()
+  f2 <- formula_mass(c(C = 8L, H = 8L, N = 1L)) - electron_mass()
+  f3 <- formula_mass(c(C = 7L, H = 7L)) - electron_mass()
+  df <- make_spectra_df(
+    skeleton = c("A", "A", "A", "B", "B", "B"),
+    mz = list(
+      c(f2, f1, 150.5),
+      c(f2, f1),
+      c(f1, f3),
+      c(f3, 150.5),
+      c(f3),
+      c(f3, NaN)
+    ),
+    intensity = list(
+      c(10, 100, 50),
+      c(20, 100),
+      c(100, 5),
+      c(100, 30),
+      c(0),
+      c(100, 1)
+    ),
+    precursorMz = rep(prec, 6L),
+    INCHI = c(rep(inchi, 5L), NA),
+    ADDUCT = rep("[M+H]+", 6L)
+  )
+  df
+}

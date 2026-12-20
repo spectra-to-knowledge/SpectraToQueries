@@ -41,4 +41,5 @@
 ^docs$
 ^grateful-refs\.bib$
 ^prek[.]toml$
+^tools$
 ^vignettes$

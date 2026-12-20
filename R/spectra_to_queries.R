@@ -1,3 +1,12 @@
+#' @title Emit a progress message when verbose is TRUE
+#' @keywords internal
+#' @noRd
+log_step <- function(verbose, ...) {
+  if (isTRUE(verbose)) {
+    message(...)
+  }
+}
+
 #' @title Pure computational core for diagnostic ion query discovery
 #' @description Discovers optimal fragment and neutral-loss conjunction queries
 #'   from an already-filtered MS2 [Spectra::Spectra] object with non-empty
@@ -32,67 +41,16 @@ discover_skeleton_queries <- function(
     return(empty_query_table())
   }
 
-  emit(
-    "Preprocessing ",
-    total_spectra,
-    " MS2 spectra (relative intensity >= ",
-    intensity_min,
-    "%)."
-  )
-  mia_spectra_1 <- preprocess_spectra(
+  cand_cols <- discover_mz_ions(
     mia_spectra,
     dalton = dalton,
     ppm = ppm,
-    intensity_min = intensity_min
-  )
-
-  emit(
-    "Harmonizing fragment and neutral-loss m/z values (tolerance ",
-    dalton,
-    " Da + ",
-    ppm,
-    " ppm)."
-  )
-  mia_spectra_w <- harmonize_mzs(mia_spectra_1, dalton = dalton, ppm = ppm)
-
-  mia_spectra_nl <- mia_spectra_1 |>
-    Spectra::neutralLoss(
-      Spectra::PrecursorMzParam(
-        filterPeaks = "abovePrecursor",
-        msLevel = ms2_level,
-        tolerance = dalton,
-        ppm = ppm
-      )
-    ) |>
-    Spectra::reduceSpectra(tolerance = dalton, ppm = ppm) |>
-    normalize_and_filter_spectra(intensity_min)
-
-  mia_spectra_w_nl <- harmonize_mzs(mia_spectra_nl, dalton = dalton, ppm = ppm)
-
-  spectra_mat <- extract_feature_matrix(
-    mia_spectra_w,
-    suffix = "frag",
-    dalton = dalton,
-    ppm = ppm,
     decimals = decimals,
-    n_spec_min = n_spec_min
+    intensity_min = intensity_min,
+    n_spec_min = n_spec_min,
+    zero_val = zero_val,
+    on_stage = on_stage
   )
-  spectra_nl_mat <- extract_feature_matrix(
-    mia_spectra_w_nl,
-    suffix = "nl",
-    dalton = dalton,
-    ppm = ppm,
-    decimals = decimals,
-    n_spec_min = n_spec_min
-  )
-
-  keep_f <- colSums(spectra_mat) > zero_val
-  keep_nl <- colSums(spectra_nl_mat) > zero_val
-  cand_cols <- unique(c(
-    colnames(spectra_mat)[keep_f],
-    colnames(spectra_nl_mat)[keep_nl]
-  ))
-  rm(spectra_mat, spectra_nl_mat)
 
   if (length(cand_cols) == 0L) {
     return(empty_query_table())
@@ -152,6 +110,215 @@ discover_skeleton_queries <- function(
   )
 }
 
+#' @title Discover m/z-binned fragment and neutral-loss candidate ions
+#' @description Label-free candidate discovery (0.1.0 algorithm): preprocess,
+#'   harmonize m/z across spectra, derive neutral losses, build feature
+#'   matrices and keep features present in `>= n_spec_min` spectra with summed
+#'   relative intensity `> zero_val`.
+#' @return Character vector of `_frag` / `_nl` tokens.
+#' @keywords internal
+#' @noRd
+discover_mz_ions <- function(
+  spectra_obj,
+  dalton,
+  ppm,
+  decimals,
+  intensity_min,
+  n_spec_min,
+  zero_val,
+  on_stage = NULL
+) {
+  emit <- function(...) {
+    if (!is.null(on_stage)) {
+      on_stage(paste0(...))
+    }
+  }
+  emit(
+    "Preprocessing ",
+    length(spectra_obj),
+    " MS2 spectra (relative intensity >= ",
+    intensity_min,
+    "%)."
+  )
+  sp_1 <- preprocess_spectra(
+    spectra_obj,
+    dalton = dalton,
+    ppm = ppm,
+    intensity_min = intensity_min
+  )
+  emit(
+    "Harmonizing fragment and neutral-loss m/z values (tolerance ",
+    dalton,
+    " Da + ",
+    ppm,
+    " ppm)."
+  )
+  sp_w <- harmonize_mzs(sp_1, dalton = dalton, ppm = ppm)
+  sp_nl <- sp_1 |>
+    Spectra::neutralLoss(
+      Spectra::PrecursorMzParam(
+        filterPeaks = "abovePrecursor",
+        msLevel = ms2_level,
+        tolerance = dalton,
+        ppm = ppm
+      )
+    ) |>
+    Spectra::reduceSpectra(tolerance = dalton, ppm = ppm) |>
+    normalize_and_filter_spectra(intensity_min)
+  sp_w_nl <- harmonize_mzs(sp_nl, dalton = dalton, ppm = ppm)
+
+  frag_mat <- extract_feature_matrix(
+    sp_w,
+    suffix = "frag",
+    dalton = dalton,
+    ppm = ppm,
+    decimals = decimals,
+    n_spec_min = n_spec_min
+  )
+  nl_mat <- extract_feature_matrix(
+    sp_w_nl,
+    suffix = "nl",
+    dalton = dalton,
+    ppm = ppm,
+    decimals = decimals,
+    n_spec_min = n_spec_min
+  )
+  unique(c(
+    colnames(frag_mat)[colSums(frag_mat) > zero_val],
+    colnames(nl_mat)[colSums(nl_mat) > zero_val]
+  ))
+}
+
+#' @title Discover candidate ions with the configured feature mode
+#' @return `list(ions, formulas)`; `formulas` is `NULL` in `"mz"` mode.
+#' @keywords internal
+#' @noRd
+discover_candidates <- function(spectra_obj, p) {
+  if (identical(p$feature_mode, "formula")) {
+    d <- discover_formula_ions(
+      spectra_obj,
+      decimals = p$decimals,
+      intensity_min = p$intensity_min,
+      n_spec_min = p$n_spec_min,
+      zero_val = p$zero_val,
+      formula_ppm = p$control$formula_ppm,
+      formula_dalton = p$control$formula_dalton
+    )
+    log_step(
+      p$verbose,
+      "Formula-annotated ",
+      d$n_annotated,
+      " of ",
+      length(spectra_obj),
+      " spectra."
+    )
+    return(list(ions = d$ions, formulas = d$formulas))
+  }
+  list(
+    ions = discover_mz_ions(
+      spectra_obj,
+      dalton = p$dalton,
+      ppm = p$ppm,
+      decimals = p$decimals,
+      intensity_min = p$intensity_min,
+      n_spec_min = p$n_spec_min,
+      zero_val = p$zero_val,
+      on_stage = if (isTRUE(p$verbose)) message else NULL
+    ),
+    formulas = NULL
+  )
+}
+
+#' @title Concatenate library and background query data
+#' @keywords internal
+#' @noRd
+combine_query_data <- function(qd, bg) {
+  if (is.null(bg) || length(bg$mz) == 0L) {
+    return(qd)
+  }
+  list(
+    mz = c(qd$mz, bg$mz),
+    precursor_mz = c(qd$precursor_mz, bg$precursor_mz),
+    skeleton = c(qd$skeleton, rep(background_label(), length(bg$mz)))
+  )
+}
+
+#' @title Fit diagnostic rules on a library (and optional background)
+#' @description Runs candidate discovery on the library spectra, scores every
+#'   candidate on library plus background spectra, and learns one rule per
+#'   class.
+#' @return `list(rules, qd, formulas)`; `rules` is the `learn_rules()` table
+#'   (empty when no candidates are found).
+#' @keywords internal
+#' @noRd
+fit_queries <- function(lib, bg, p) {
+  log_step(p$verbose, "Discovering candidate ions (", p$feature_mode, ").")
+  disc <- discover_candidates(lib, p)
+  qd <- combine_query_data(
+    prepare_query_data(lib, intensity_min = p$intensity_min),
+    bg
+  )
+  empty <- list(rules = empty_rule_table(), qd = qd, formulas = disc$formulas)
+  if (length(disc$ions) == 0L) {
+    return(empty)
+  }
+  hits <- precompute_ion_hits(
+    unique_ions = disc$ions,
+    all_mz = qd$mz,
+    precursor_mz = qd$precursor_mz,
+    valid_prec_and_spec = is.finite(qd$precursor_mz) & (lengths(qd$mz) > 0L),
+    dalton = p$dalton,
+    ppm = p$ppm
+  )
+  log_step(p$verbose, "Selecting candidate ions per skeleton.")
+  log_step(p$verbose, "Searching ion combinations.")
+  rules <- learn_rules(hits, qd$skeleton, qd$precursor_mz, p)
+  list(rules = rules, qd = qd, formulas = disc$formulas, hits = hits)
+}
+
+#' @title Empty learned-rule table
+#' @keywords internal
+#' @noRd
+empty_rule_table <- function() {
+  tab <- empty_query_table()
+  tab$clauses <- list()
+  tab$prec_lo <- numeric(0)
+  tab$prec_hi <- numeric(0)
+  tab$search_complete <- logical(0)
+  tab
+}
+
+#' @title Prepare library spectra: MS2 only, non-empty trimmed class labels
+#' @keywords internal
+#' @noRd
+prepare_library_spectra <- function(spectra_obj) {
+  spectra_obj <- Spectra::filterMsLevel(spectra_obj, 2L)
+  skel_raw <- trimws(as.character(spectra_obj$SKELETON))
+  valid_skel <- !is.na(skel_raw) & nzchar(skel_raw)
+  if (!all(valid_skel)) {
+    spectra_obj <- spectra_obj[valid_skel]
+    skel_raw <- skel_raw[valid_skel]
+  }
+  if (length(spectra_obj) == 0L) {
+    return(spectra_obj)
+  }
+  spectra_obj$SKELETON <- skel_raw
+  skel_norm <- normalize_skeleton_labels(skel_raw)
+  if (length(unique(skel_norm)) < length(unique(skel_raw))) {
+    warning(
+      "Distinct `SKELETON` labels collide after '+' to '.' normalization.",
+      call. = FALSE
+    )
+  }
+  if (background_label() %in% skel_norm) {
+    abort_input(sprintf(
+      "`SKELETON` label '%s' is reserved for background spectra.",
+      background_label()
+    ))
+  }
+  spectra_obj
+}
+
 #' @title Spectra to queries
 #'
 #' @description Converts tandem mass spectra into diagnostic fragment (`_frag`)
@@ -197,6 +364,25 @@ discover_skeleton_queries <- function(
 #' and is set to 0 when the denominator is 0 (Matthews 1975,
 #' \doi{10.1016/0005-2795(75)90109-9}; Chicco and Jurman 2020,
 #' \doi{10.1186/s12864-019-6413-7}).
+#'
+#' **Interpreting `mcc`.** The reported `mcc` is an in-sample value: the best
+#' of many candidate combinations, scored on the same spectra used to select
+#' it, with only the other library classes as negatives. With few spectra per
+#' class it is optimistic, and it says nothing about false positives among
+#' compounds outside the library. Use `validate = TRUE` to estimate
+#' out-of-sample performance (`cv_mcc`) and whether a query beats chance
+#' (`perm_p`, `perm_q`), and `background` to measure false positives on
+#' non-target spectra. Cross-validation keeps all spectra of one structure
+#' (InChIKey first block or InChI main layers) in the same fold, so `cv_mcc`
+#' estimates performance on structures absent from the library; `n_structures`
+#' gives the number of distinct structures behind each class.
+#'
+#' **Options.** `feature_mode = "formula"` replaces m/z binning by subformula
+#' annotation, `search = "exhaustive"` removes the heuristic candidate
+#' preselection (at a cost that grows quickly with `ions_max`),
+#' `max_clauses > 1` allows disjunctions of conjunctions, and
+#' `precursor_range = TRUE` adds a precursor m/z window. All are off by
+#' default; outputs with default arguments are unchanged.
 #'
 #' @param spectra A [Spectra::Spectra] object, a portable `data.frame` (such as
 #'   [mia_spectra_df] or [mia_spectra_grouped_df]), or a file path to an MGF
@@ -244,17 +430,76 @@ discover_skeleton_queries <- function(
 #' @param cv_folds Optional integer scalar (`>= 2`) enabling deterministic
 #'   stratified k-fold cross-validation. When non-`NULL`, appends a `cv_mcc`
 #'   column containing pooled out-of-fold MCC (rounded to `decimals`) evaluated
-#'   against queries discovered independently on each training fold. Default is
-#'   `NULL` (no cross-validation).
+#'   against queries discovered independently on each training fold (classes
+#'   are kept in a training fold when they have at least
+#'   `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there).
+#'   With non-default rule options (`feature_mode`, `search`, `max_clauses`,
+#'   `precursor_range`, `background`), the whole configured pipeline is refit
+#'   on each training fold. Default is `NULL` (no cross-validation; with
+#'   `validate = TRUE`, `control$cv_folds` folds are used).
 #' @param cv_group Optional non-empty character string naming a metadata column
 #'   in `spectra` (e.g., an InChIKey connectivity block or scaffold ID) whose
 #'   identical non-`NA`, non-empty values are kept strictly within the same CV
-#'   fold to prevent structural leakage. Ignored when `cv_folds` is `NULL`.
-#'   Default is `NULL`.
+#'   fold to prevent structural leakage. Ignored when `cv_folds` is `NULL`
+#'   and `validate` is `FALSE`. With `validate = TRUE` and `cv_group = NULL`,
+#'   folds are grouped by structure (InChIKey connectivity block, else InChI
+#'   main layers, else SMILES). Default is `NULL`.
+
+#' @param class_col Name of the spectra variable holding class labels. Default
+#'   is `"SKELETON"` (lowercase `skeleton` is accepted as a fallback).
+#' @param feature_mode Candidate discovery mode. `"mz"` (default) bins and
+#'   harmonizes observed m/z values. `"formula"` annotates every peak with a
+#'   subformula of its precursor ion (derived from an `INCHI` or `FORMULA`
+#'   variable plus `ADDUCT`, and checked against `precursorMz`), discards
+#'   unexplained peaks, and uses theoretical fragment and loss masses as
+#'   candidates; spectra without a valid ion formula contribute no candidates
+#'   but are still evaluated. The output then gains a `combined_formulas`
+#'   column.
+#' @param search Combination search. `"mrmr"` (default) preselects up to
+#'   `ions_max` candidates per class (hitting set + mRMR) before
+#'   Branch-and-Bound. `"exhaustive"` searches all filtered candidates with an
+#'   admissible MCC bound, up to `ions_max` ions and `control$max_nodes` node
+#'   expansions per class (see column `search_complete`).
+#' @param max_clauses Maximal number of conjunctive clauses per class rule.
+#'   With `max_clauses > 1`, clauses are added greedily (`A | B`) while the
+#'   rounded MCC strictly improves. Default is `1L` (pure conjunctions).
+#' @param precursor_range Logical; if `TRUE`, each rule also requires the
+#'   precursor m/z to lie within the class precursor range (widened by the
+#'   m/z tolerance and `control$precursor_margin`), emitted as
+#'   `MS2PREC=X AND X=range(min=, max=)`. Default is `FALSE`.
+#' @param background Optional non-target spectra (`Spectra`, `data.frame`, or
+#'   MGF path) used only as negatives during learning and evaluation, so rules
+#'   avoid matching compounds outside the library. Adds columns `bg_n`,
+#'   `bg_fp`, `bg_fpr`, and `fdr_at_prevalence` (expected false discovery rate
+#'   at prevalence `control$prevalence`) to full reports.
+#' @param report `"basic"` (default) returns `skeleton`, `mcc`,
+#'   `combined_ions`, `massql`. `"full"` adds the class size `n_pos`, the
+#'   number of distinct structures `n_structures`, confusion counts over all
+#'   scored spectra (`tp`, `fp`, `fn`, `tn`), `precision`, `recall`, and
+#'   mode-specific columns.
+#' @param validate Logical; if `TRUE` (implies `report = "full"`), adds
+#'   out-of-sample and significance estimates: grouped stratified
+#'   cross-validation (`cv_mcc`, `cv_mcc_sd`, `cv_precision`, `cv_recall`; the
+#'   whole pipeline is refit on each training split, with folds assigned as
+#'   for `cv_folds` and grouped as described for `cv_group`), a
+#'   label-permutation null (`perm_p`, and Benjamini-Hochberg `perm_q` across
+#'   classes; the whole selection is rerun per permutation), and bootstrap
+#'   percentile intervals of the in-sample MCC of the selected rule
+#'   (`mcc_ci_lo`, `mcc_ci_hi`; they do not account for selection). Default is
+#'   `FALSE`.
+#' @param control Named list of advanced settings: `cv_folds` (default `5`,
+#'   used by `validate` when the `cv_folds` argument is `NULL`),
+#'   `n_perm` (`99`), `n_boot` (`200`), `seed` (`1`), `prevalence` (`0.01`),
+#'   `formula_ppm` (`10`), `formula_dalton` (`0.002`), `max_nodes` (`1e5`),
+#'   `precursor_margin` (`0`, Da), and `cv_grouping` (`"structure"`, or
+#'   `"spectrum"` for replicate-level folds, which are optimistic when a
+#'   structure has several spectra).
 #'
 #' @return Invisibly returns a `data.frame` with columns `skeleton`, `mcc`,
 #'   `combined_ions`, and `massql` (plus `cv_mcc` when `cv_folds` is
-#'   non-`NULL`), and writes the TSV table to `export` when `export` is
+#'   non-`NULL`, and the columns described for `report`,
+#'   `feature_mode`, `precursor_range`, `background`, `search`, and
+#'   `validate`), and writes the TSV table to `export` when `export` is
 #'   non-`NULL`.
 #'
 #' @export
@@ -295,8 +540,20 @@ spectra_to_queries <- function(
   mrmr_redundancy_weight = 0.3,
   verbose = FALSE,
   cv_folds = NULL,
-  cv_group = NULL
+  cv_group = NULL,
+  class_col = "SKELETON",
+  feature_mode = c("mz", "formula"),
+  search = c("mrmr", "exhaustive"),
+  max_clauses = 1L,
+  precursor_range = FALSE,
+  background = NULL,
+  report = c("basic", "full"),
+  validate = FALSE,
+  control = list()
 ) {
+  feature_mode <- match_choice(feature_mode, "feature_mode", c("mz", "formula"))
+  search <- match_choice(search, "search", c("mrmr", "exhaustive"))
+  report <- match_choice(report, "report", c("basic", "full"))
   validate_stq_inputs(
     spectra = spectra,
     export = export,
@@ -316,91 +573,94 @@ spectra_to_queries <- function(
     cv_folds = cv_folds,
     cv_group = cv_group
   )
-
-  mia_spectra <- load_input_spectra(spectra, verbose = verbose)
-  mia_spectra <- Spectra::filterMsLevel(mia_spectra, ms2_level)
-  skel_raw <- trimws(as.character(mia_spectra$SKELETON))
-  valid_skel <- !is.na(skel_raw) & nzchar(skel_raw)
-  if (!all(valid_skel)) {
-    mia_spectra <- mia_spectra[valid_skel]
-    skel_raw <- skel_raw[valid_skel]
-  }
-
-  if (!is.null(cv_folds) && !is.null(cv_group)) {
-    if (!(cv_group %in% Spectra::spectraVariables(mia_spectra))) {
-      abort_input(sprintf(
-        "`cv_group` column '%s' not found in `spectra` metadata.",
-        cv_group
-      ))
-    }
-  }
-
-  if (length(mia_spectra) == 0L) {
-    empty_tbl <- empty_query_table()
-    if (!is.null(cv_folds)) {
-      empty_tbl$cv_mcc <- numeric(0)
-    }
-    return(write_query_table(empty_tbl, export))
-  }
-  if (!is.null(cv_folds) && length(mia_spectra) < as.integer(cv_folds)) {
-    abort_input("`cv_folds` cannot exceed the number of MS2 spectra.")
-  }
-  mia_spectra$SKELETON <- skel_raw
-
-  skel_norm <- normalize_skeleton_labels(skel_raw)
-  if (length(unique(skel_norm)) < length(unique(skel_raw))) {
-    warning(
-      "Distinct `SKELETON` labels collide after '+' to '.' normalization.",
-      call. = FALSE
-    )
-  }
-
-  final_queries <- discover_skeleton_queries(
-    mia_spectra = mia_spectra,
+  validate_stq_extensions(
+    class_col = class_col,
+    max_clauses = max_clauses,
+    precursor_range = precursor_range,
+    background = background,
+    validate = validate
+  )
+  p <- list(
     dalton = dalton,
+    ppm = ppm,
     decimals = decimals,
     intensity_min = intensity_min,
     ions_max = ions_max,
     n_skel_min = n_skel_min,
     n_spec_min = n_spec_min,
-    ppm = ppm,
     mcc_min = mcc_min,
     precision_min = precision_min,
     recall_min = recall_min,
     zero_val = zero_val,
     mrmr_redundancy_weight = mrmr_redundancy_weight,
-    on_stage = if (isTRUE(verbose)) message else NULL
+    verbose = verbose,
+    cv_folds = cv_folds,
+    cv_group = cv_group,
+    feature_mode = feature_mode,
+    search = search,
+    max_clauses = max_clauses,
+    precursor_range = precursor_range,
+    report = if (validate) "full" else report,
+    validate = validate,
+    has_background = !is.null(background),
+    control = stq_control(control)
   )
 
-  if (!is.null(cv_folds)) {
-    if (isTRUE(verbose)) {
-      message(
-        "Running ",
-        as.integer(cv_folds),
-        "-fold cross-validation",
-        if (!is.null(cv_group)) paste0(" grouped by `", cv_group, "`") else "",
-        "."
-      )
-    }
-    final_queries$cv_mcc <- compute_cv_mcc(
-      mia_spectra = mia_spectra,
-      target_skeletons = final_queries$skeleton,
-      cv_folds = cv_folds,
-      cv_group = cv_group,
-      dalton = dalton,
-      decimals = decimals,
-      intensity_min = intensity_min,
-      ions_max = ions_max,
-      n_skel_min = n_skel_min,
-      n_spec_min = n_spec_min,
-      ppm = ppm,
-      mcc_min = mcc_min,
-      precision_min = precision_min,
-      recall_min = recall_min,
-      zero_val = zero_val,
-      mrmr_redundancy_weight = mrmr_redundancy_weight
-    )
+  lib <- load_input_spectra(spectra, verbose = verbose, class_col = class_col)
+  lib <- prepare_library_spectra(lib)
+  check_cv_settings(lib, cv_folds, cv_group, validate)
+  if (length(lib) == 0L) {
+    return(write_query_table(
+      add_cv_column(format_report(NULL, p), p, numeric(0)),
+      export
+    ))
   }
-
-  write_query_table(final_queries, export)
+  bg <- if (is.null(background)) {
+    NULL
+  } else {
+    load_background_data(background, intensity_min = intensity_min)
+  }
+  fit <- fit_queries(lib, bg, p)
+  fit$groups <- structure_groups(lib)
+  validation <- NULL
+  cv_mcc <- NULL
+  if (validate && nrow(fit$rules) > 0L) {
+    log_step(verbose, "Validating queries.")
+    validation <- validate_rules(lib, bg, fit, p)
+  } else if (!validate && !is.null(cv_folds)) {
+    log_step(
+      verbose,
+      "Running ",
+      as.integer(cv_folds),
+      "-fold cross-validation",
+      if (!is.null(cv_group)) paste0(" grouped by `", cv_group, "`") else "",
+      "."
+    )
+    cv_mcc <- if (uses_default_rules(p)) {
+      compute_cv_mcc(
+        mia_spectra = lib,
+        target_skeletons = fit$rules$skeleton,
+        cv_folds = cv_folds,
+        cv_group = cv_group,
+        dalton = dalton,
+        decimals = decimals,
+        intensity_min = intensity_min,
+        ions_max = ions_max,
+        n_skel_min = n_skel_min,
+        n_spec_min = n_spec_min,
+        ppm = ppm,
+        mcc_min = mcc_min,
+        precision_min = precision_min,
+        recall_min = recall_min,
+        zero_val = zero_val,
+        mrmr_redundancy_weight = mrmr_redundancy_weight
+      )
+    } else {
+      cross_validate_rules(lib, bg, fit, p, cv_groups(lib, fit, p))$cv_mcc
+    }
+  }
+  write_query_table(
+    add_cv_column(format_report(fit, p, validation), p, cv_mcc),
+    export
+  )
 }

@@ -13,6 +13,12 @@
 4. If the change intentionally alters query output formatting or values,
    regenerate checked-in reference TSVs and inspect the diff carefully:
    - `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); spectra_to_queries(export = "data/interim/queries.tsv"); spectra_to_queries(spectra = "grouped", export = "data/interim/queries-grouped.tsv")'`
+   - If selection, scoring, or validation changes, also regenerate the
+     validation tables (about one minute each):
+     `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); spectra_to_queries(export = "data/interim/validation.tsv", validate = TRUE); spectra_to_queries(spectra = "grouped", export = "data/interim/validation-grouped.tsv", validate = TRUE)'`
+   - Optionally confirm MassQL parity with
+     `python tools/massql_parity.py <library.mgf> <full-report.tsv>` (needs
+     `pip install massql`).
 5. Format with `air format .`, check `jarl check .`, load-check `lintr`, run
    `testthat::test_local(stop_on_failure = TRUE)`, and run
    `prek run --all-files`.

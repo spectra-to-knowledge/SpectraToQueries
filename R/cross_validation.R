@@ -105,6 +105,7 @@ compute_cv_mcc <- function(
     Spectra::spectraData(mia_spectra)[[cv_group]]
   }
   folds <- assign_grouped_folds(qd_full$skeleton, cv_folds, groups = groups_vec)
+  n_skel_min_train <- cv_train_n_skel_min(n_skel_min, as.integer(cv_folds))
 
   oof_tp <- numeric(n_t)
   oof_fp <- numeric(n_t)
@@ -124,7 +125,7 @@ compute_cv_mcc <- function(
       decimals = decimals,
       intensity_min = intensity_min,
       ions_max = ions_max,
-      n_skel_min = n_skel_min,
+      n_skel_min = n_skel_min_train,
       n_spec_min = n_spec_min,
       ppm = ppm,
       mcc_min = mcc_min,

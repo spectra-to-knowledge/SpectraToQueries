@@ -420,7 +420,9 @@ extract_candidate_ions <- function(
   precision_min,
   recall_min,
   mcc_min,
-  mrmr_redundancy_weight = default_mrmr_redundancy_weight
+  mrmr_redundancy_weight = default_mrmr_redundancy_weight,
+  exclude_groups = character(0),
+  only_groups = NULL
 ) {
   groups_vec <- normalize_skeleton_labels(rownames(merged_mat))
   group_counts_tab <- table(groups_vec)
@@ -471,7 +473,9 @@ extract_candidate_ions <- function(
   ions_df <- ions_df[
     ions_df$precision >= precision_min &
       ions_df$recall >= recall_min &
-      ions_df$mcc >= mcc_min,
+      ions_df$mcc >= mcc_min &
+      !(ions_df$group %in% exclude_groups) &
+      (is.null(only_groups) | ions_df$group %in% only_groups),
     ,
     drop = FALSE
   ]

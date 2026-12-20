@@ -1,3 +1,58 @@
+# SpectraToQueries (development version)
+
+All additions are opt-in: with default arguments, `spectra_to_queries()` returns
+the same queries as without them (the bundled reference tables are
+byte-identical).
+
+## Validation
+
+- `cv_folds` adds a pooled out-of-fold `cv_mcc` from deterministic stratified
+  folds; `cv_group` names a metadata column whose values stay within one fold. A
+  class is learned on a training fold when it has at least
+  `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there.
+
+- `spectra_to_queries(validate = TRUE)` estimates how queries perform on
+  structures absent from the library and whether they beat chance:
+  - the same cross-validation, refitting the whole configured pipeline on each
+    training split; without `cv_group`, all spectra of one structure (InChIKey
+    first block, else InChI main layers, else SMILES) stay in the same fold
+    (`cv_mcc`, `cv_mcc_sd`, `cv_precision`, `cv_recall`);
+  - a label-permutation null rerunning the full selection, with labels permuted
+    between structures of equal spectrum count (`perm_p`, and Benjamini-Hochberg
+    `perm_q` across classes);
+  - group bootstrap percentile intervals of the in-sample MCC of the selected
+    rule (`mcc_ci_lo`, `mcc_ci_hi`).
+
+  Cross-validation uses no random numbers; permutation and bootstrap use
+  `control$seed` and restore the caller's random number stream.
+
+- `report = "full"` adds `n_pos`, `n_structures`, `tp`, `fp`, `fn`, `tn`,
+  `precision`, and `recall`.
+
+- On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean
+  cross-validated MCC of about 0.17; several classes have only two or three
+  distinct structures. See the vignette and `data/interim/validation.tsv`.
+
+## New features
+
+- `feature_mode = "formula"` annotates each peak with a subformula of its
+  precursor ion (from `INCHI` or `FORMULA` plus `ADDUCT`, checked against
+  `precursorMz`), drops unexplained peaks, and builds candidates from
+  theoretical fragment and loss masses; reports gain `combined_formulas`.
+- `background` adds non-target spectra as negatives during learning and
+  evaluation, and reports `bg_n`, `bg_fp`, `bg_fpr`, and `fdr_at_prevalence`.
+- `search = "exhaustive"` replaces mRMR preselection by Branch-and-Bound over
+  all filtered candidates (`search_complete` flags runs stopped by
+  `control$max_nodes`).
+- `max_clauses` learns disjunctions of conjunctions (`A & B | C`), emitted as
+  MassQL `OR` conditions or `" ||| "`-joined queries.
+- `precursor_range = TRUE` restricts each rule to the class precursor range,
+  emitted as `MS2PREC=X AND X=range(min=, max=)`.
+- `class_col` selects the label column, and `control` groups advanced settings.
+- `to_massql()` gains `precursor_range`.
+- `tools/massql_parity.py` checks that emitted queries reproduce internal hit
+  counts with upstream `massql`.
+
 # SpectraToQueries 0.1.0
 
 ## New features

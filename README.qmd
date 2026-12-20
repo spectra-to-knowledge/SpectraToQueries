@@ -137,6 +137,32 @@ Notes on query semantics:
 - `+` characters in `SKELETON` labels are replaced with `.` for internal
   grouping (a warning is emitted if distinct labels collide).
 
+### Validating queries
+
+The reported `mcc` is an in-sample value: the best of many candidate
+combinations, scored on the library that selected it. Pass `validate = TRUE` to
+add grouped cross-validation (`cv_mcc`, with spectra of one structure kept in
+the same fold), a label-permutation test (`perm_p`, `perm_q`), and bootstrap
+intervals. `cv_folds` alone adds only `cv_mcc` (grouped by `cv_group` when
+given):
+
+```r
+SpectraToQueries::spectra_to_queries(export = NULL, validate = TRUE)
+```
+
+On the raw MIADB library, the default queries average an in-sample MCC of 0.69
+but a cross-validated MCC of 0.17 (`data/interim/validation.tsv`).
+
+Opt-in options:
+
+- `feature_mode = "formula"`: subformula-annotated features.
+- `background`: non-target negatives, with expected false discovery rate.
+- `precursor_range = TRUE`: precursor m/z window.
+- `max_clauses`: disjunctive rules.
+- `search = "exhaustive"`: no heuristic candidate preselection.
+
+Default arguments reproduce the 0.1.0 queries.
+
 ### Example data
 
 The package ships two MIADB datasets as portable `data.frame` objects (with `mz`

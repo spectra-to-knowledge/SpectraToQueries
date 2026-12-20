@@ -106,3 +106,36 @@ pass a change.
   non-`NA` `dataOrigin` values with `basename()`.
 - Bundled `mia_spectra_df` and `mia_spectra_grouped_df` must never contain `/`
   or `\` in `dataOrigin` (`test-architecture.R`).
+
+## 7. Validation and Opt-In Extensions
+
+- Default arguments of `spectra_to_queries()` must reproduce
+  `data/interim/queries.tsv` and `queries-grouped.tsv` byte for byte. Every
+  extension (`cv_folds`, `cv_group`, `feature_mode`, `search`, `max_clauses`,
+  `precursor_range`, `background`, `report`, `validate`, `class_col`, `control`)
+  is opt-in.
+- Keep the stages separable: label-free discovery (`discover_candidates()`),
+  scoring (`precompute_ion_hits()`), and learning (`learn_rules()`). Permutation
+  reuses hit vectors because discovery never reads labels; never make discovery
+  label-dependent.
+- There is one cross-validation fold scheme: `assign_grouped_folds()`
+  (deterministic, no RNG). `cv_folds` / `cv_group` drive it; `validate = TRUE`
+  reuses it, grouping by `structure_groups()` when `cv_group` is `NULL`. Never
+  add a second fold assigner.
+- Cross-validation refits discovery, scoring, and learning on each training
+  split with `cv_train_n_skel_min()` and must never split a group across folds.
+  For default rule options, `compute_cv_mcc()` and `cross_validate_rules()` must
+  return identical `cv_mcc` (tested). Permutations shuffle labels between groups
+  of equal size.
+- Permutation and bootstrap randomness runs inside
+  `with_seed(control$seed, ...)`, which restores the caller's `.Random.seed`.
+- Background spectra carry the reserved label `background_label()`. They are
+  negatives only: excluded from candidate discovery and from learned classes.
+  Library labels equal to it raise `stq_input_error`.
+- Rules evaluated by `rule_hits()` (clauses OR-ed, ions AND-ed, optional
+  precursor range) must match the emitted MassQL. Precursor ranges are rounded
+  outward to 1e-4 Da and emitted as `MS2PREC=X AND X=range(min=, max=)`.
+- Formula mode accepts a precursor ion formula only when its theoretical m/z
+  matches `precursorMz` within `control$formula_ppm` + `control$formula_dalton`.
+- Advanced settings go in `control` (validated by `stq_control()`), not new
+  top-level arguments.

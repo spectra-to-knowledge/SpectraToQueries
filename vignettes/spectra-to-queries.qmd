@@ -96,6 +96,105 @@ queries_no_mrmr <- spectra_to_queries(
 knitr::kable(queries_no_mrmr, digits = 4)
 ```
 
+## How far can a query be trusted?
+
+The `mcc` column is an **in-sample** value. It is the best of many candidate
+combinations, scored on the same spectra used to choose it, with only the other
+library classes as negatives. With a handful of spectra per class it is
+optimistic. `validate = TRUE` adds three checks:
+
+- `cv_mcc`: grouped cross-validation. The whole pipeline is refit on each
+  training split and the selected query is scored on the held-out spectra. All
+  spectra of one structure stay in the same fold, so this estimates how the
+  query performs on structures **absent from the library**. The folds are the
+  deterministic ones of `cv_folds`; `cv_group` names your own grouping column
+  (otherwise structures are inferred from InChIKey, InChI or SMILES).
+- `perm_p` / `perm_q`: a permutation test. The full selection is rerun with
+  shuffled labels to see how often chance alone reaches the observed MCC,
+  corrected across classes (Benjamini-Hochberg).
+- `mcc_ci_lo` / `mcc_ci_hi`: bootstrap intervals of the in-sample MCC of the
+  selected query.
+
+`n_structures` reports how many distinct structures stand behind each class.
+That number, not the spectrum count, is the effective sample size.
+
+```{r}
+#| label: "validate"
+
+validated <- spectra_to_queries(
+  spectra = mia_spectra_df[keep, ],
+  export = NULL,
+  ions_max = 4L,
+  validate = TRUE,
+  cv_folds = 5L,
+  control = list(n_perm = 19L, n_boot = 50L)
+)
+
+knitr::kable(
+  validated[, c(
+    "skeleton",
+    "mcc",
+    "n_pos",
+    "n_structures",
+    "cv_mcc",
+    "perm_p",
+    "mcc_ci_lo",
+    "mcc_ci_hi"
+  )],
+  digits = 3
+)
+```
+
+On the full raw MIADB library, the 21 default queries average an in-sample MCC
+of 0.69 but a cross-validated MCC of about 0.17. Only the classes with conserved
+core fragments and several distinct structures keep useful out-of-sample
+performance. The checked-in tables `data/interim/validation.tsv` and
+`data/interim/validation-grouped.tsv` contain the full results (`n_perm = 99`,
+`n_boot = 200`, `seed = 1`).
+
+### Formula annotation, background negatives and richer rules
+
+When structures are known (`INCHI` or `FORMULA` plus `ADDUCT`),
+`feature_mode = "formula"` annotates each peak with a subformula of its
+precursor ion. Unexplained peaks are dropped, and candidates use exact
+theoretical masses with readable formula labels:
+
+```{r}
+#| label: "formula-mode"
+
+formula_queries <- spectra_to_queries(
+  spectra = mia_spectra_df[keep, ],
+  export = NULL,
+  ions_max = 4L,
+  feature_mode = "formula",
+  report = "full"
+)
+
+knitr::kable(
+  formula_queries[, c(
+    "skeleton",
+    "mcc",
+    "combined_ions",
+    "combined_formulas",
+    "precision",
+    "recall"
+  )],
+  digits = 3
+)
+```
+
+Other opt-in options:
+
+- `background`: spectra of non-target compounds, used only as negatives. Reports
+  the background false-positive rate and the expected false discovery rate at
+  `control$prevalence`.
+- `precursor_range = TRUE`: adds an `MS2PREC` range condition.
+- `max_clauses > 1`: allows disjunctions of conjunctions.
+- `search = "exhaustive"`: removes the heuristic candidate preselection.
+
+Each option can raise the in-sample MCC. Check with `validate = TRUE` whether it
+also helps out of sample.
+
 ## Converting expressions to MassQL
 
 `to_massql()` converts any ion expression (or list of ion vectors) into MassQL.

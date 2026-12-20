@@ -31,9 +31,19 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
 - `tests/testthat/test-properties.R`: Embedded MIADB golden-table checks, closed
   tolerance boundary tests, round-trip/idempotence/permutation/ monotonicity
   property tests, and parser/scoring error-path tests.
+- `tests/testthat/test-formula.R`: Formula, InChI and adduct parsing, precursor
+  ion formula checks, subformula annotation, and formula-mode candidate
+  discovery.
+- `tests/testthat/test-learn.R`: Exhaustive conjunction search against brute
+  force, disjunctive (DNF) rule extension, precursor m/z ranges, rule
+  evaluation, and `to_massql(precursor_range = )`.
+- `tests/testthat/test-validation.R`: Structure grouping, fold assignment,
+  group-level label permutation, planted-marker and random-label validation, RNG
+  isolation, background negatives, full report columns, and validation of the
+  extended arguments.
 - `tests/testthat/helper-spectra.R`: Shared synthetic spectrum builders and
   bundled MIADB dataset loaders (`make_spectra_df()`, `load_miadb_df()`,
-  `make_miadb_subset()`).
+  `make_miadb_subset()`, `make_formula_df()`).
 
 ## Testing Conventions
 
@@ -111,4 +121,23 @@ prek run --all-files
 # Clean tarball build and R CMD check
 R CMD build .
 R CMD check --no-manual SpectraToQueries_*.tar.gz
+```
+
+## Optional MassQL Parity Check
+
+`tools/massql_parity.py` runs every query of a full report through the upstream
+Python `massql` engine on the library it was learned from, and checks that the
+number of matched spectra equals `tp + fp`. It renumbers spectra (`SCANS=1..N`)
+on a temporary copy of the MGF, because `massql` otherwise mixes file indices
+with explicit `SCANS` values.
+
+```bash
+python3 -m venv .massql-venv
+.massql-venv/bin/pip install massql
+Rscript --vanilla -e '
+SpectraToQueries::spectra_to_queries(export = "report.tsv", report = "full")
+'
+.massql-venv/bin/python tools/massql_parity.py \
+  data/source/spectra/export_traitement_python_matchms-squelettes-tries.mgf \
+  report.tsv
 ```

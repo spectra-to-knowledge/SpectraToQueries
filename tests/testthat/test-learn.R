@@ -1,0 +1,330 @@
+learn_params <- function(...) {
+  p <- list(
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 4L,
+    intensity_min = 0,
+    ions_max = 3L,
+    n_skel_min = 2L,
+    n_spec_min = 1L,
+    mcc_min = 0,
+    precision_min = 0,
+    recall_min = 0,
+    zero_val = 0,
+    mrmr_redundancy_weight = 0.3,
+    verbose = FALSE,
+    feature_mode = "mz",
+    search = "mrmr",
+    max_clauses = 1L,
+    precursor_range = FALSE,
+    report = "basic",
+    validate = FALSE,
+    has_background = FALSE,
+    control = stq_control()
+  )
+  utils::modifyList(p, list(...))
+}
+
+testthat::test_that("search_best_conjunction matches brute force", {
+  set.seed(42L)
+  for (rep_i in seq_len(20L)) {
+    n <- 14L
+    labels <- sample(c("G1", "G2", "G3"), n, replace = TRUE)
+    labels[1:3] <- "G1"
+    ions <- sprintf("%d_frag", 100L + seq_len(6L))
+    hits <- stats::setNames(
+      lapply(ions, function(i) stats::runif(n) < 0.5),
+      ions
+    )
+    res <- search_best_conjunction("G1", ions, labels, hits, 3L, 4L)
+    testthat::expect_true(res$complete)
+    best <- -Inf
+    is_pos <- labels == "G1"
+    for (k in 1:3) {
+      for (cmb in utils::combn(6L, k, simplify = FALSE)) {
+        h <- Reduce(`&`, hits[ions[cmb]])
+        mcc <- round(
+          calc_mcc_vec(sum(h & is_pos), sum(h & !is_pos), sum(is_pos), n),
+          4L
+        )
+        best <- max(best, mcc)
+      }
+    }
+    got <- round(calc_mcc_vec(res$tp, res$fp, sum(is_pos), n), 4L)
+    testthat::expect_true(all(got == best))
+  }
+})
+
+testthat::test_that("search_best_conjunction respects base hits and budget", {
+  labels <- c("A", "A", "A", "B", "B", "B")
+  hits <- list(
+    "1_frag" = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    "2_frag" = c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE),
+    "3_frag" = c(FALSE, TRUE, TRUE, FALSE, TRUE, FALSE)
+  )
+  base <- hits[["1_frag"]]
+  res <- search_best_conjunction(
+    "A",
+    names(hits),
+    labels,
+    hits,
+    2L,
+    4L,
+    base_hits = base
+  )
+  testthat::expect_true(list(c("2_frag", "3_frag")) %in% res$ions)
+  testthat::expect_true(all(res$tp == 3))
+  testthat::expect_true(all(res$fp == 0))
+  set.seed(7L)
+  big_labels <- rep(c("A", "B"), each = 20L)
+  big_hits <- stats::setNames(
+    lapply(1:12, function(i) stats::runif(40L) < 0.6),
+    sprintf("%d_frag", 1:12)
+  )
+  capped <- search_best_conjunction(
+    "A",
+    names(big_hits),
+    big_labels,
+    big_hits,
+    4L,
+    4L,
+    max_nodes = 1L
+  )
+  testthat::expect_false(capped$complete)
+  single <- search_best_conjunction("A", "2_frag", labels, hits, 1L, 4L)
+  testthat::expect_identical(single$ions, list("2_frag"))
+})
+
+testthat::test_that("rule_hits and precursor masks evaluate DNF rules", {
+  qd <- list(
+    mz = list(c(100, 200), c(100), c(200, 300), numeric(0)),
+    precursor_mz = c(400, 250, NA, 400)
+  )
+  testthat::expect_identical(rule_hits(list(), NULL, qd, 0.01, 0), logical(4L))
+  testthat::expect_identical(
+    rule_hits(list(c("100_frag", "200_frag"), "300_frag"), NULL, qd, 0.01, 0),
+    c(TRUE, FALSE, TRUE, FALSE)
+  )
+  testthat::expect_identical(
+    rule_hits(list("100_frag"), c(300, 500), qd, 0.01, 0),
+    c(TRUE, FALSE, FALSE, FALSE)
+  )
+  testthat::expect_identical(
+    precursor_range_mask(qd$precursor_mz, c(NA, NA)),
+    rep(TRUE, 4L)
+  )
+  testthat::expect_identical(
+    learn_precursor_range(c(NA, 300), c(TRUE, FALSE), 0.01, 0, 0),
+    c(NA_real_, NA_real_)
+  )
+  testthat::expect_identical(
+    learn_precursor_range(c(300.00001, 310), c(TRUE, TRUE), 0.01, 0, 1),
+    c(298.99, 311.01)
+  )
+  testthat::expect_equal(
+    learn_precursor_range(0.001, TRUE, 0.01, 0, 0),
+    c(0, 0.011)
+  )
+})
+
+testthat::test_that("expression and clause helpers round-trip", {
+  testthat::expect_identical(expression_clauses(NA_character_), list())
+  testthat::expect_identical(expression_clauses(""), list())
+  cl <- expression_clauses("1_frag & 2_nl | 3_frag")
+  testthat::expect_identical(cl, list(c("1_frag", "2_nl"), "3_frag"))
+  testthat::expect_identical(
+    clauses_expression(cl),
+    "1_frag & 2_nl | 3_frag"
+  )
+})
+
+make_learn_fixture <- function() {
+  labels <- c(rep("A", 4L), rep("B", 4L), "C")
+  hits <- list(
+    "100_frag" = c(TRUE, TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    "110_frag" = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    "120_frag" = c(FALSE, FALSE, TRUE, TRUE, FALSE, TRUE, FALSE, FALSE, FALSE),
+    "130_frag" = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE),
+    "200_frag" = c(FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, FALSE)
+  )
+  prec <- c(300, 302, 304, 306, 500, 302, 502, 504, 400)
+  list(labels = labels, hits = hits, prec = prec)
+}
+
+testthat::test_that("learn_rules supports mrmr, exhaustive, DNF and ranges", {
+  fx <- make_learn_fixture()
+  base <- learn_rules(fx$hits, fx$labels, fx$prec, learn_params())
+  testthat::expect_identical(sort(base$skeleton), c("A", "B"))
+  testthat::expect_true(all(is.na(base$prec_lo)))
+  testthat::expect_true(all(base$search_complete))
+
+  exh <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(search = "exhaustive")
+  )
+  testthat::expect_true(all(
+    exh$mcc >= base$mcc[match(exh$skeleton, base$skeleton)]
+  ))
+
+  dnf <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(max_clauses = 3L, ions_max = 5L)
+  )
+  a <- dnf[dnf$skeleton == "A", ]
+  testthat::expect_identical(a$mcc, 1)
+  testthat::expect_identical(length(a$clauses[[1L]]), 2L)
+  testthat::expect_identical(
+    a$combined_ions,
+    "100_frag & 110_frag | 120_frag & 130_frag"
+  )
+  testthat::expect_match(a$massql, " ||| ", fixed = TRUE)
+
+  rng <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(precursor_range = TRUE)
+  )
+  b <- rng[rng$skeleton == "B", ]
+  testthat::expect_identical(c(b$prec_lo, b$prec_hi), c(301.99, 504.01))
+  testthat::expect_match(
+    b$massql,
+    "MS2PREC=X AND X=range(min=301.99, max=504.01)",
+    fixed = TRUE
+  )
+  a_rng <- rng[rng$skeleton == "A", ]
+  testthat::expect_identical(a_rng$combined_ions, "100_frag")
+  testthat::expect_identical(a_rng$mcc, base$mcc[base$skeleton == "A"])
+
+  rng_dnf <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(precursor_range = TRUE, max_clauses = 2L, ions_max = 5L)
+  )
+  testthat::expect_identical(rng_dnf$mcc[rng_dnf$skeleton == "A"], 1)
+
+  none <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(n_skel_min = 10L)
+  )
+  testthat::expect_identical(nrow(none), 0L)
+  none_rng <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(n_skel_min = 10L, precursor_range = TRUE)
+  )
+  testthat::expect_identical(nrow(none_rng), 0L)
+  testthat::expect_identical(
+    colnames(none_rng),
+    c(
+      "skeleton",
+      "mcc",
+      "combined_ions",
+      "massql",
+      "clauses",
+      "prec_lo",
+      "prec_hi",
+      "search_complete"
+    )
+  )
+})
+
+testthat::test_that("extend_rule_dnf stops without strict improvement", {
+  fx <- make_learn_fixture()
+  p <- learn_params(max_clauses = 3L)
+  mask <- rep(TRUE, length(fx$labels))
+  full <- extend_rule_dnf(
+    "A",
+    list(c("100_frag", "110_frag"), c("120_frag", "130_frag")),
+    names(fx$hits),
+    fx$labels,
+    fx$hits,
+    mask,
+    p
+  )
+  testthat::expect_identical(length(full$clauses), 2L)
+  none <- extend_rule_dnf(
+    "A",
+    list("100_frag"),
+    "100_frag",
+    fx$labels,
+    fx$hits,
+    mask,
+    p
+  )
+  testthat::expect_identical(none$clauses, list("100_frag"))
+})
+
+testthat::test_that("learn_conjunctions drops background and filters groups", {
+  fx <- make_learn_fixture()
+  labels <- fx$labels
+  labels[9L] <- background_label()
+  out <- learn_conjunctions(fx$hits, labels, learn_params(n_skel_min = 1L))
+  testthat::expect_false(background_label() %in% out$table$skeleton)
+  only <- learn_conjunctions(fx$hits, labels, learn_params(), only_groups = "B")
+  testthat::expect_identical(only$table$skeleton, "B")
+})
+
+testthat::test_that("to_massql emits precursor ranges", {
+  q <- c("100_frag", "100_frag & (200_frag | 300_frag)", "1_frag | 2_nl")
+  out <- to_massql(q, ppm = 0, precursor_range = c(250, 300.5))
+  testthat::expect_identical(
+    out[[1L]],
+    paste0(
+      "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.01",
+      " AND MS2PREC=X AND X=range(min=250, max=300.5)"
+    )
+  )
+  testthat::expect_match(out[[2L]], "MS2PROD=(200 OR 300)", fixed = TRUE)
+  testthat::expect_true(endsWith(out[[2L]], "range(min=250, max=300.5)"))
+  testthat::expect_identical(
+    lengths(regmatches(out[[3L]], gregexpr("MS2PREC=X", out[[3L]]))),
+    2L
+  )
+  per_query <- to_massql(
+    q[1:2],
+    ppm = 0,
+    precursor_range = rbind(c(1, 2), c(NA, NA))
+  )
+  testthat::expect_match(per_query[[1L]], "range(min=1, max=2)", fixed = TRUE)
+  testthat::expect_false(grepl("MS2PREC", per_query[[2L]], fixed = TRUE))
+  as_list <- to_massql(
+    q[[3L]],
+    ppm = 0,
+    precursor_range = c(1, 2),
+    query_sep = NULL
+  )
+  testthat::expect_identical(length(as_list[[1L]]), 2L)
+  testthat::expect_error(
+    to_massql(q, precursor_range = c(1, 2, 3)),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql(q, precursor_range = rbind(c(1, 2), c(1, 2))),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql(q, precursor_range = "a"),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql(q, precursor_range = c(5, 1)),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql(q, precursor_range = c(-1, 1)),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql(q, precursor_range = c(1, Inf)),
+    class = "stq_input_error"
+  )
+})
