@@ -21,12 +21,19 @@ null model, or false-positive estimate on non-target compounds was available.
   byte-identical.
 
 - **Cross-validation by structure** (`cross_validate_rules()`):
-  - Spectra are grouped by InChIKey first block, else InChI formula,
-    connectivity and hydrogen layers (stereo ignored), else SMILES.
-  - Groups are dealt into stratified folds.
+  - It builds on the `cv_folds` / `cv_group` API: folds come from the
+    deterministic `assign_grouped_folds()`, and `validate = TRUE` uses
+    `cv_folds` when given (else `control$cv_folds`).
+  - Without `cv_group`, spectra are grouped by InChIKey first block, else InChI
+    formula, connectivity and hydrogen layers (stereo ignored), else SMILES.
   - Discovery, scoring and learning are refit on each training split. The
     threshold `n_skel_min` is scaled by `(k - 1) / k` (at least 2) so classes
-    near the threshold still learn a rule.
+    near the threshold still learn a rule. The plain `cv_folds` path
+    (`compute_cv_mcc()`) applies the same scaling, so both paths return the same
+    `cv_mcc` for default rule options; with other options, `cv_folds` alone also
+    refits the configured pipeline.
+  - Background spectra are dealt to folds round-robin: cross-validation uses no
+    random numbers.
   - `control$cv_grouping = "spectrum"` gives the optimistic replicate-level
     estimate for comparison.
 
@@ -42,8 +49,8 @@ null model, or false-positive estimate on non-target compounds was available.
   They describe sampling noise of the in-sample MCC and do not account for
   selection; the documentation says so.
 
-- **Random number isolation.** Validation runs under `with_seed()`, which
-  restores the caller's `.Random.seed` (or its absence).
+- **Random number isolation.** Permutation and bootstrap run under
+  `with_seed()`, which restores the caller's `.Random.seed` (or its absence).
 
 - **Extensions are opt-in:** `feature_mode`, `search`, `max_clauses`,
   `precursor_range`, `background`, `report`, `validate`, `class_col`, `control`.
@@ -68,10 +75,12 @@ null model, or false-positive estimate on non-target compounds was available.
 ## Consequences
 
 - Reported in-sample MCC is unchanged. Validated reports show it is optimistic.
-  On raw MIADB, mean MCC is 0.68 in-sample, 0.27 with spectrum-level CV, and
-  about 0.15 with structure-level CV.
-- Exhaustive search finds better in-sample rules than mRMR plus Branch-and-Bound
-  (mean MCC 0.713 vs 0.684 at `ions_max = 3`). It is expensive in validation
+  On raw MIADB, mean MCC is 0.69 in-sample, 0.31 with spectrum-level CV, and
+  about 0.17 with structure-level CV.
+- Richer options raise in-sample MCC but not cross-validated MCC. Exhaustive
+  search with at most 3 ions reaches a mean in-sample MCC of 0.707, above mRMR
+  plus Branch-and-Bound with up to 10 ions (0.688), yet its cross-validated MCC
+  is lower (0.137 vs 0.171). Exhaustive search is also expensive in validation
   because every permutation reruns it.
 
 ## Alternatives Rejected or Deferred

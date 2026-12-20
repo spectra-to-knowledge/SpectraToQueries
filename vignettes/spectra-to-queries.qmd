@@ -106,7 +106,9 @@ optimistic. `validate = TRUE` adds three checks:
 - `cv_mcc`: grouped cross-validation. The whole pipeline is refit on each
   training split and the selected query is scored on the held-out spectra. All
   spectra of one structure stay in the same fold, so this estimates how the
-  query performs on structures **absent from the library**.
+  query performs on structures **absent from the library**. The folds are the
+  deterministic ones of `cv_folds`; `cv_group` names your own grouping column
+  (otherwise structures are inferred from InChIKey, InChI or SMILES).
 - `perm_p` / `perm_q`: a permutation test. The full selection is rerun with
   shuffled labels to see how often chance alone reaches the observed MCC,
   corrected across classes (Benjamini-Hochberg).
@@ -124,7 +126,8 @@ validated <- spectra_to_queries(
   export = NULL,
   ions_max = 4L,
   validate = TRUE,
-  control = list(n_perm = 19L, n_boot = 50L, cv_folds = 5L)
+  cv_folds = 5L,
+  control = list(n_perm = 19L, n_boot = 50L)
 )
 
 knitr::kable(
@@ -143,7 +146,7 @@ knitr::kable(
 ```
 
 On the full raw MIADB library, the 21 default queries average an in-sample MCC
-of 0.68 but a cross-validated MCC of about 0.15. Only the classes with conserved
+of 0.69 but a cross-validated MCC of about 0.17. Only the classes with conserved
 core fragments and several distinct structures keep useful out-of-sample
 performance. The checked-in tables `data/interim/validation.tsv` and
 `data/interim/validation-grouped.tsv` contain the full results (`n_perm = 99`,

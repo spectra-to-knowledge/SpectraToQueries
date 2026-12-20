@@ -1,29 +1,36 @@
 # SpectraToQueries (development version)
 
 All additions are opt-in: with default arguments, `spectra_to_queries()` returns
-the same queries as 0.1.0 (the bundled reference tables are byte-identical).
+the same queries as without them (the bundled reference tables are
+byte-identical).
 
 ## Validation
 
+- `cv_folds` adds a pooled out-of-fold `cv_mcc` from deterministic stratified
+  folds; `cv_group` names a metadata column whose values stay within one fold. A
+  class is learned on a training fold when it has at least
+  `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there.
+
 - `spectra_to_queries(validate = TRUE)` estimates how queries perform on
   structures absent from the library and whether they beat chance:
-  - grouped stratified cross-validation that refits the whole pipeline on each
-    training split, keeping all spectra of one structure (InChIKey first block
-    or InChI main layers) in the same fold (`cv_mcc`, `cv_mcc_sd`,
-    `cv_precision`, `cv_recall`);
+  - the same cross-validation, refitting the whole configured pipeline on each
+    training split; without `cv_group`, all spectra of one structure (InChIKey
+    first block, else InChI main layers, else SMILES) stay in the same fold
+    (`cv_mcc`, `cv_mcc_sd`, `cv_precision`, `cv_recall`);
   - a label-permutation null rerunning the full selection, with labels permuted
     between structures of equal spectrum count (`perm_p`, and Benjamini-Hochberg
     `perm_q` across classes);
   - group bootstrap percentile intervals of the in-sample MCC of the selected
     rule (`mcc_ci_lo`, `mcc_ci_hi`).
 
-  Validation uses `control$seed` and restores the caller's random number stream.
+  Cross-validation uses no random numbers; permutation and bootstrap use
+  `control$seed` and restore the caller's random number stream.
 
 - `report = "full"` adds `n_pos`, `n_structures`, `tp`, `fp`, `fn`, `tn`,
   `precision`, and `recall`.
 
-- On MIADB, the shipped 0.1.0 queries reach a mean in-sample MCC of 0.68 but a
-  mean cross-validated MCC of about 0.15; several classes have only two or three
+- On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean
+  cross-validated MCC of about 0.17; several classes have only two or three
   distinct structures. See the vignette and `data/interim/validation.tsv`.
 
 ## New features

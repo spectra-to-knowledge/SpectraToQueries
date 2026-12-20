@@ -133,14 +133,15 @@ The reported `mcc` is an in-sample value: the best of many candidate
 combinations, scored on the library that selected it. Pass `validate = TRUE` to
 add grouped cross-validation (`cv_mcc`, with spectra of one structure kept in
 the same fold), a label-permutation test (`perm_p`, `perm_q`), and bootstrap
-intervals:
+intervals. `cv_folds` alone adds only `cv_mcc` (grouped by `cv_group` when
+given):
 
 ```r
 SpectraToQueries::spectra_to_queries(export = NULL, validate = TRUE)
 ```
 
-On the raw MIADB library, the default queries average an in-sample MCC of 0.68
-but a cross-validated MCC of 0.15 (`data/interim/validation.tsv`).
+On the raw MIADB library, the default queries average an in-sample MCC of 0.69
+but a cross-validated MCC of 0.17 (`data/interim/validation.tsv`).
 
 Opt-in options:
 
