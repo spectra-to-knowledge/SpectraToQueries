@@ -57,6 +57,9 @@ byte-identical).
 
 ## New features
 
+- `spectra_to_queries()` now exposes `cv_folds = NULL` and `cv_group = NULL` to
+  report deterministic, zero-RNG stratified (and optionally grouped) pooled
+  out-of-fold `cv_mcc`.
 - `spectra_to_queries()` now exposes `mrmr_redundancy_weight = 0.3` to configure
   or disable (`0`) the negative-class `phi` correlation redundancy penalty
   during candidate selection, and `verbose = FALSE` to opt into progress
@@ -94,6 +97,18 @@ byte-identical).
   contains the window used to compute MCC (bundled reference queries: 20
   tolerances +1e-6 Da; MCC and ion combinations unchanged).
 - `decimals`, `ions_max`, `n_skel_min`, and `n_spec_min` must be whole numbers.
+- `preprocess_spectra()` scopes `TITLE` merging to `(SKELETON, TITLE)` and
+  isolates blank/`NA` titles so distinct skeletons cannot merge silently.
+- `compute_consensus_peaks()` replaces single-linkage chaining with a
+  deterministic, permutation-invariant, bounded-diameter centroid clustering
+  algorithm.
+- `select_forward_mrmr_ions()` filters strictly improving conjunctions before
+  selecting the best candidate so non-improving ions cannot shadow improving
+  partners.
+- `summarize_best_queries()` breaks exact ties in a deterministic order by fewer
+  ions, higher unrounded MCC, higher precision, more fragments, and canonical
+  ion order.
+- `calc_mcc_vec()` guards against intermediate floating-point overflow.
 - `preprocess_spectra()` now pads deisotoping with unreachable high-m/z
   sentinels to avoid non-deterministic trailing-peak deisotoping failures caused
   by an upstream `MsCoreUtils` boundary read.
@@ -108,7 +123,7 @@ byte-identical).
   logical matrices and active row indices, halving memory allocations.
 - Eliminated redundant `Spectra::applyProcessing()` materialization and
   duplicate `Spectra::peaksData()` calls in `harmonize_mzs()` and
-  `build_feature_matrix()`.
+  `extract_feature_matrix()`.
 - Sorted disjunctive normal form clauses once by ascending length in
   `drop_superset_clauses()` to skip impossible superset checks.
 - Replaced `duplicated(..., MARGIN = 2L)` in `select_mrmr_ions()` with

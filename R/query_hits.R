@@ -50,7 +50,7 @@ parse_query_ions <- function(ions) {
   is_frag <- is_frag_ion(ions)
   is_nl <- endsWith(ions, "_nl")
   valid_suffix <- is_frag | is_nl
-  prefix <- substr(ions, 1L, nchar(ions) - ifelse(is_frag, 5L, 3L))
+  prefix <- strip_ion_suffix(ions, is_frag)
   num_ok <- valid_suffix &
     grepl("^[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?$", prefix)
   vals <- rep(NA_real_, length(ions))

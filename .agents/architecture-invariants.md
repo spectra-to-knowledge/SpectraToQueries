@@ -41,10 +41,22 @@ pass a change.
   unsorted `mz` via `filter_finite_mz()` before `Spectra::reduceSpectra()` /
   `Spectra::deisotopeSpectra()`, because both upstream methods crash on
   non-finite or unsorted `mz` even though `Spectra::Spectra()` accepts them.
-- `preprocess_spectra()` must coerce `TITLE` with `as.character()` and namespace
-  real (`"T:"`) vs `NA` (`"NA:<idx>"`) grouping keys before
-  `Spectra::combineSpectra()` so factor `TITLE` columns do not lose `NA`-titled
-  spectra and synthetic keys cannot collide with literal titles.
+- `preprocess_spectra()` must coerce `TITLE` with `as.character()`, scope
+  merging to `(SKELETON, TITLE)`, and namespace real (`"T:"`) vs blank/`NA`
+  (`"NA:<idx>"`) grouping keys before `Spectra::combineSpectra()` so distinct
+  skeletons cannot merge silently and factor `TITLE` columns do not lose
+  `NA`-titled spectra.
+- `compute_consensus_peaks()` must stay deterministic, permutation-invariant,
+  and bounded-diameter (aggregating exact duplicate m/z values before sweeping
+  and keeping every member within `dalton + centroid * ppm / 1e6` of its
+  centroid).
+- `discover_skeleton_queries()` is the pure computational core (zero file I/O,
+  zero dataset loading, zero global state mutation).
+- `summarize_best_queries()` breaks ties deterministically by rounded MCC, fewer
+  ions, higher unrounded MCC, higher precision, more fragments, and canonical
+  ion order.
+- `assign_grouped_folds()` and `compute_cv_mcc()` use zero RNG and keep
+  identical non-empty `cv_group` values strictly within one fold.
 - `create_dir()` must verify directory creation
   (`dir.create(..., showWarnings = FALSE)`
   - `dir.exists()`) and fail via `abort_input()` instead of emitting a false
@@ -90,7 +102,7 @@ pass a change.
 
 ## 6. Dataset Provenance Hygiene
 
-- `spectra_to_df()` in `R/spectra_df.R` must strip directory prefixes from
+- `spectra_to_df()` in `R/spectra_io.R` must strip directory prefixes from
   non-`NA` `dataOrigin` values with `basename()`.
 - Bundled `mia_spectra_df` and `mia_spectra_grouped_df` must never contain `/`
   or `\` in `dataOrigin` (`test-architecture.R`).

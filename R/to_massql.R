@@ -193,9 +193,9 @@ format_massql_tolerance <- function(
   eff_da <- if (is_nl) {
     dalton
   } else {
-    # Round up to MASSQL_TOL_STEP_DA so the emitted window strictly contains
+    # Round up to massql_tol_step_da so the emitted window strictly contains
     # the match window; snap only within IEEE-754 rounding noise of an exact
-    # multiple, and floor at MASSQL_TOL_STEP_DA so tiny positive dalton > 0
+    # multiple, and floor at massql_tol_step_da so tiny positive dalton > 0
     # never rounds down to 0.
     scaled <- mz_tolerance(max(mzs), dalton, ppm) / massql_tol_step_da
     nearest <- round(scaled)

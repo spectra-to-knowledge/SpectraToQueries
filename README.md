@@ -8,7 +8,7 @@
 experimental](https://img.shields.io/badge/lifecycle-experimental-orange.svg)](https://lifecycle.r-lib.org/articles/stages.html#experimental)
 [![R-CMD-check](https://github.com/spectra-to-knowledge/SpectraToQueries/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/spectra-to-knowledge/SpectraToQueries/actions/workflows/R-CMD-check.yaml)
 [![r-universe
-badge](https://spectra-to-knowledge.r-universe.dev/SpectraToQueries/badges/version?&color=blue&style=classic.png)](https://spectra-to-knowledge.r-universe.dev/SpectraToQueries)
+badge](https://spectra-to-knowledge.r-universe.dev/SpectraToQueries/badges/version?&color=blue&style=classic)](https://spectra-to-knowledge.r-universe.dev/SpectraToQueries)
 [![Codecov test
 coverage](https://codecov.io/gh/spectra-to-knowledge/SpectraToQueries/graph/badge.svg)](https://app.codecov.io/gh/spectra-to-knowledge/SpectraToQueries)
 <!-- badges: end -->
@@ -90,7 +90,9 @@ SpectraToQueries::spectra_to_queries(
   recall_min = 0.0,
   zero_val = 0.0,
   mrmr_redundancy_weight = 0.3,
-  verbose = FALSE
+  verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL
 )
 ```
 
@@ -101,6 +103,8 @@ qualifying skeleton class:
 
 - `skeleton`: chemical class identifier.
 - `mcc`: Matthews Correlation Coefficient on the input MS2 library.
+- `cv_mcc`: optional pooled out-of-fold MCC when `cv_folds` is supplied
+  (deterministic, stratified, and grouped by `cv_group` if given).
 - `combined_ions`: conjunction (`&`) of fragments (`_frag`, m/z) and neutral
   losses (`_nl`, Da).
 - `massql`: executable
