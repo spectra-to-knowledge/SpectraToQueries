@@ -283,7 +283,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   recall_min = 0,
   zero_val = 0,
   mrmr_redundancy_weight = 0.3,
-  verbose = FALSE
+  verbose = FALSE,
+  cv_folds = NULL,
+  cv_group = NULL
 )
 </code></pre>
 </section>
@@ -410,6 +412,22 @@ Non-negative weight applied to the mean absolute negative-class <code>phi</code>
 Logical scalar; if <code>TRUE</code>, prints pipeline progress messages. Default is <code>FALSE</code>.
 </td>
 </tr>
+<tr>
+<td style="white-space: collapse; font-family: monospace; vertical-align: top">
+<code id="cv_folds">cv_folds</code>
+</td>
+<td>
+Optional integer scalar (<code style="white-space: pre;">&gt;= 2</code>) enabling deterministic stratified k-fold cross-validation. When non-<code>NULL</code>, appends a <code>cv_mcc</code> column containing pooled out-of-fold MCC (rounded to <code>decimals</code>) evaluated against queries discovered independently on each training fold. Default is <code>NULL</code> (no cross-validation).
+</td>
+</tr>
+<tr>
+<td style="white-space: collapse; font-family: monospace; vertical-align: top">
+<code id="cv_group">cv_group</code>
+</td>
+<td>
+Optional non-empty character string naming a metadata column in <code>spectra</code> (e.g., an InChIKey connectivity block or scaffold ID) whose identical non-<code>NA</code>, non-empty values are kept strictly within the same CV fold to prevent structural leakage. Ignored when <code>cv_folds</code> is <code>NULL</code>. Default is <code>NULL</code>.
+</td>
+</tr>
 </tbody></table>
 </section>
 <section id="details" class="level3">
@@ -439,7 +457,7 @@ Logical scalar; if <code>TRUE</code>, prints pipeline progress messages. Default
 </section>
 <section id="value" class="level3">
 <h3 class="anchored" data-anchor-id="value">Value</h3>
-<p>Invisibly returns a <code>data.frame</code> with columns <code>skeleton</code>, <code>mcc</code>, <code>combined_ions</code>, and <code>massql</code>, and writes the TSV table to <code>export</code> when <code>export</code> is non-<code>NULL</code>.</p>
+<p>Invisibly returns a <code>data.frame</code> with columns <code>skeleton</code>, <code>mcc</code>, <code>combined_ions</code>, and <code>massql</code> (plus <code>cv_mcc</code> when <code>cv_folds</code> is non-<code>NULL</code>), and writes the TSV table to <code>export</code> when <code>export</code> is non-<code>NULL</code>.</p>
 </section>
 <section id="examples" class="level3">
 <h3 class="anchored" data-anchor-id="examples">Examples</h3>
