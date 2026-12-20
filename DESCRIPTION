@@ -37,14 +37,11 @@ Suggests:
 ByteCompile: TRUE
 Collate:
     'SpectraToQueries-package.R'
-    'create_dir.R'
     'create_matrix.R'
     'data.R'
-    'filter_matrix.R'
     'harmonize_mzs.R'
     'input_checks.R'
     'mcc.R'
-    'normalize_peaks.R'
     'query_hits.R'
     'refine_feature_mzs.R'
     'search_combinations.R'

@@ -1,11 +1,7 @@
-#' @title Emit a progress message when verbose is TRUE
-#' @keywords internal
-#' @noRd
-log_step <- function(verbose, ...) {
-  if (isTRUE(verbose)) {
-    message(...)
-  }
-}
+ms2_level <- 2L
+deisotope_sentinel_min_mz <- 1e5
+deisotope_sentinel_margin <- 1000.0
+deisotope_sentinel_intensity <- 1.0
 
 #' @title Normalize and intensity-filter spectra
 #' @keywords internal
@@ -39,20 +35,29 @@ filter_precursor_peaks_finite <- function(dalton, ppm) {
 #' @title Pad high-m/z sentinels before deisotoping
 #' @keywords internal
 #' @noRd
-pad_deisotope_sentinels <- function(dalton, ppm) {
+pad_deisotope_sentinels <- function(
+  dalton,
+  ppm,
+  min_mz = deisotope_sentinel_min_mz,
+  margin = deisotope_sentinel_margin,
+  intensity = deisotope_sentinel_intensity
+) {
   function(x, ...) {
     nr <- nrow(x)
     if (nr == 0L || !is.finite(x[nr, 1L])) {
       return(x)
     }
     s1 <- max(
-      1e5,
-      (x[nr, 1L] + 1000.0) * (1.0 + ppm / 1e6) + dalton + 1000.0
+      min_mz,
+      (x[nr, 1L] + margin) * (1.0 + ppm / 1e6) + dalton + margin
     )
-    gap <- max(1e5, (s1 + 1000.0) * (ppm / 1e6) + dalton + 1000.0)
+    gap <- max(min_mz, (s1 + margin) * (ppm / 1e6) + dalton + margin)
+    if (!is.finite(s1) || !is.finite(s1 + gap)) {
+      return(x)
+    }
     sentinels <- x[c(nr, nr), , drop = FALSE]
     sentinels[, 1L] <- c(s1, s1 + gap)
-    sentinels[, 2L] <- c(1.0, 1.0)
+    sentinels[, 2L] <- c(intensity, intensity)
     rbind(x, sentinels)
   }
 }
@@ -97,14 +102,21 @@ preprocess_spectra <- function(spectra_obj, dalton, ppm, intensity_min) {
   sp <- spectra_obj |>
     Spectra::addProcessing(filter_finite_mz()) |>
     Spectra::reduceSpectra(tolerance = dalton, ppm = ppm)
-  if ("TITLE" %in% Spectra::spectraVariables(sp)) {
-    titles <- as.character(sp$TITLE)
-    if (anyDuplicated(titles, incomparables = NA) > 0L) {
-      # `combineSpectra()` drops spectra whose grouping key is NA
-      no_title <- is.na(titles)
-      titles <- paste0("T:", titles)
-      titles[no_title] <- sprintf("NA:%d", which(no_title))
-      sp <- Spectra::combineSpectra(sp, f = titles)
+  vars <- Spectra::spectraVariables(sp)
+  if ("TITLE" %in% vars) {
+    titles <- trimws(as.character(sp$TITLE))
+    no_title <- is.na(titles) | !nzchar(titles)
+    skel_key <- if ("SKELETON" %in% vars) {
+      normalize_skeleton_labels(sp$SKELETON)
+    } else {
+      rep("", length(titles))
+    }
+    # Scope merging to (SKELETON, TITLE); isolate blank/NA titles because
+    # `combineSpectra()` drops spectra whose grouping key is NA.
+    group_key <- paste0("T:", skel_key, "\r", titles)
+    group_key[no_title] <- sprintf("NA:%d", which(no_title))
+    if (anyDuplicated(group_key) > 0L) {
+      sp <- Spectra::combineSpectra(sp, f = group_key)
     }
   }
   sp |>
@@ -119,30 +131,7 @@ preprocess_spectra <- function(spectra_obj, dalton, ppm, intensity_min) {
     Spectra::filterEmptySpectra()
 }
 
-#' @title Build feature matrix from harmonized spectra and fix m/z centroids
-#' @keywords internal
-#' @noRd
-build_feature_matrix <- function(
-  spectra_obj,
-  dalton,
-  ppm,
-  decimals,
-  n_spec_min
-) {
-  pks <- Spectra::peaksData(spectra_obj)
-  mat <- create_matrix(spectra_obj, name = spectra_obj$SKELETON, pks = pks)
-  refine_feature_mzs(
-    mat,
-    spectra = spectra_obj,
-    decimals = decimals,
-    dalton = dalton,
-    ppm = ppm,
-    pks = pks
-  ) |>
-    filter_matrix(n = n_spec_min)
-}
-
-#' @title Build feature matrix with suffixed ion column names
+#' @title Build feature matrix with refined, suffixed ion column names
 #' @keywords internal
 #' @noRd
 extract_feature_matrix <- function(
@@ -153,20 +142,177 @@ extract_feature_matrix <- function(
   decimals,
   n_spec_min
 ) {
-  mat <- build_feature_matrix(
-    spectra_obj,
+  pks <- Spectra::peaksData(spectra_obj)
+  mat <- create_matrix(spectra_obj, name = spectra_obj$SKELETON, pks = pks) |>
+    refine_feature_mzs(
+      spectra = spectra_obj,
+      decimals = decimals,
+      dalton = dalton,
+      ppm = ppm,
+      pks = pks
+    ) |>
+    filter_matrix(n = n_spec_min)
+  mzs <- as.numeric(colnames(mat))
+  keep <- is.finite(mzs) & mzs > 0
+  mat <- mat[, keep, drop = FALSE]
+  if (ncol(mat) > 0L) {
+    colnames(mat) <- sprintf("%s_%s", fmt_num(mzs[keep]), suffix)
+  }
+  mat
+}
+
+#' @title Pure computational core for diagnostic ion query discovery
+#' @description Discovers optimal fragment and neutral-loss conjunction queries
+#'   from an already-filtered MS2 [Spectra::Spectra] object with non-empty
+#'   `SKELETON` annotations. Performs zero file I/O, zero dataset loading, and
+#'   zero global-state mutation.
+#' @keywords internal
+#' @noRd
+discover_skeleton_queries <- function(
+  mia_spectra,
+  dalton,
+  decimals,
+  intensity_min,
+  ions_max,
+  n_skel_min,
+  n_spec_min,
+  ppm,
+  mcc_min,
+  precision_min,
+  recall_min,
+  zero_val,
+  mrmr_redundancy_weight,
+  on_stage = NULL
+) {
+  emit <- function(...) {
+    if (!is.null(on_stage)) {
+      on_stage(paste0(...))
+    }
+  }
+
+  total_spectra <- length(mia_spectra)
+  if (total_spectra == 0L) {
+    return(empty_query_table())
+  }
+
+  emit(
+    "Preprocessing ",
+    total_spectra,
+    " MS2 spectra (relative intensity >= ",
+    intensity_min,
+    "%)."
+  )
+  mia_spectra_1 <- preprocess_spectra(
+    mia_spectra,
+    dalton = dalton,
+    ppm = ppm,
+    intensity_min = intensity_min
+  )
+
+  emit(
+    "Harmonizing fragment and neutral-loss m/z values (tolerance ",
+    dalton,
+    " Da + ",
+    ppm,
+    " ppm)."
+  )
+  mia_spectra_w <- harmonize_mzs(mia_spectra_1, dalton = dalton, ppm = ppm)
+
+  mia_spectra_nl <- mia_spectra_1 |>
+    Spectra::neutralLoss(
+      Spectra::PrecursorMzParam(
+        filterPeaks = "abovePrecursor",
+        msLevel = ms2_level,
+        tolerance = dalton,
+        ppm = ppm
+      )
+    ) |>
+    Spectra::reduceSpectra(tolerance = dalton, ppm = ppm) |>
+    normalize_and_filter_spectra(intensity_min)
+
+  mia_spectra_w_nl <- harmonize_mzs(mia_spectra_nl, dalton = dalton, ppm = ppm)
+
+  spectra_mat <- extract_feature_matrix(
+    mia_spectra_w,
+    suffix = "frag",
     dalton = dalton,
     ppm = ppm,
     decimals = decimals,
     n_spec_min = n_spec_min
   )
-  rounded_mzs <- round(as.numeric(colnames(mat)), decimals)
-  keep <- is.finite(rounded_mzs) & rounded_mzs > 0
-  mat <- mat[, keep, drop = FALSE]
-  if (ncol(mat) > 0L) {
-    colnames(mat) <- sprintf("%s_%s", fmt_num(rounded_mzs[keep]), suffix)
+  spectra_nl_mat <- extract_feature_matrix(
+    mia_spectra_w_nl,
+    suffix = "nl",
+    dalton = dalton,
+    ppm = ppm,
+    decimals = decimals,
+    n_spec_min = n_spec_min
+  )
+
+  keep_f <- colSums(spectra_mat) > zero_val
+  keep_nl <- colSums(spectra_nl_mat) > zero_val
+  cand_cols <- unique(c(
+    colnames(spectra_mat)[keep_f],
+    colnames(spectra_nl_mat)[keep_nl]
+  ))
+  rm(spectra_mat, spectra_nl_mat)
+
+  if (length(cand_cols) == 0L) {
+    return(empty_query_table())
   }
-  mat
+  qd <- prepare_query_data(mia_spectra, intensity_min = intensity_min)
+  hits <- precompute_ion_hits(
+    unique_ions = cand_cols,
+    all_mz = qd$mz,
+    precursor_mz = qd$precursor_mz,
+    valid_prec_and_spec = is.finite(qd$precursor_mz) & (lengths(qd$mz) > 0L),
+    dalton = dalton,
+    ppm = ppm
+  )
+  merged_mat <- matrix(
+    unlist(hits[cand_cols], use.names = FALSE),
+    nrow = total_spectra,
+    ncol = length(cand_cols),
+    dimnames = list(mia_spectra$SKELETON, cand_cols)
+  )
+
+  emit("Selecting candidate ions per skeleton.")
+  ions_list <- extract_candidate_ions(
+    merged_mat = merged_mat,
+    total_spectra = total_spectra,
+    n_skel_min = n_skel_min,
+    n_spec_min = n_spec_min,
+    ions_max = ions_max,
+    precision_min = precision_min,
+    recall_min = recall_min,
+    mcc_min = mcc_min,
+    mrmr_redundancy_weight = mrmr_redundancy_weight
+  )
+  rm(merged_mat)
+
+  if (length(ions_list) == 0L) {
+    return(empty_query_table())
+  }
+
+  emit("Searching ion combinations.")
+  candidates <- prune_combinations_bnb(
+    ions_list = ions_list,
+    skeleton = qd$skeleton,
+    hits_lookup = hits,
+    max_ions = ions_max,
+    decimals = decimals
+  )
+  rm(ions_list, hits)
+
+  summarize_best_queries(
+    candidates = candidates,
+    skeleton_counts = table(qd$skeleton),
+    total_spectra = total_spectra,
+    decimals = decimals,
+    dalton = dalton,
+    ppm = ppm,
+    intensity_min = intensity_min
+  )
 }
 
 #' @title Spectra to queries
@@ -320,7 +466,7 @@ spectra_to_queries <- function(
   )
 
   mia_spectra <- load_input_spectra(spectra, verbose = verbose)
-  mia_spectra <- Spectra::filterMsLevel(mia_spectra, 2L)
+  mia_spectra <- Spectra::filterMsLevel(mia_spectra, ms2_level)
   skel_raw <- trimws(as.character(mia_spectra$SKELETON))
   valid_skel <- !is.na(skel_raw) & nzchar(skel_raw)
   if (!all(valid_skel)) {
@@ -328,8 +474,7 @@ spectra_to_queries <- function(
     skel_raw <- skel_raw[valid_skel]
   }
 
-  total_spectra <- length(mia_spectra)
-  if (total_spectra == 0L) {
+  if (length(mia_spectra) == 0L) {
     return(write_query_table(empty_query_table(), export))
   }
   mia_spectra$SKELETON <- skel_raw
@@ -342,127 +487,21 @@ spectra_to_queries <- function(
     )
   }
 
-  log_step(
-    verbose,
-    "Preprocessing ",
-    total_spectra,
-    " MS2 spectra (relative intensity >= ",
-    intensity_min,
-    "%)."
-  )
-  mia_spectra_1 <- preprocess_spectra(
-    mia_spectra,
+  final_queries <- discover_skeleton_queries(
+    mia_spectra = mia_spectra,
     dalton = dalton,
-    ppm = ppm,
-    intensity_min = intensity_min
-  )
-
-  log_step(
-    verbose,
-    "Harmonizing fragment and neutral-loss m/z values (tolerance ",
-    dalton,
-    " Da + ",
-    ppm,
-    " ppm)."
-  )
-  mia_spectra_w <- harmonize_mzs(mia_spectra_1, dalton = dalton, ppm = ppm)
-
-  mia_spectra_nl <- mia_spectra_1 |>
-    Spectra::neutralLoss(
-      Spectra::PrecursorMzParam(
-        filterPeaks = "abovePrecursor",
-        msLevel = 2L,
-        tolerance = dalton,
-        ppm = ppm
-      )
-    ) |>
-    Spectra::reduceSpectra(tolerance = dalton, ppm = ppm) |>
-    normalize_and_filter_spectra(intensity_min)
-
-  mia_spectra_w_nl <- harmonize_mzs(mia_spectra_nl, dalton = dalton, ppm = ppm)
-
-  spectra_mat <- extract_feature_matrix(
-    mia_spectra_w,
-    suffix = "frag",
-    dalton = dalton,
-    ppm = ppm,
     decimals = decimals,
-    n_spec_min = n_spec_min
-  )
-  spectra_nl_mat <- extract_feature_matrix(
-    mia_spectra_w_nl,
-    suffix = "nl",
-    dalton = dalton,
-    ppm = ppm,
-    decimals = decimals,
-    n_spec_min = n_spec_min
-  )
-
-  keep_f <- colSums(spectra_mat) > zero_val
-  keep_nl <- colSums(spectra_nl_mat) > zero_val
-  cand_cols <- unique(c(
-    colnames(spectra_mat)[keep_f],
-    colnames(spectra_nl_mat)[keep_nl]
-  ))
-  rm(spectra_mat, spectra_nl_mat)
-
-  if (length(cand_cols) == 0L) {
-    return(write_query_table(empty_query_table(), export))
-  }
-  qd <- prepare_query_data(mia_spectra, intensity_min = intensity_min)
-  hits <- precompute_ion_hits(
-    unique_ions = cand_cols,
-    all_mz = qd$mz,
-    precursor_mz = qd$precursor_mz,
-    valid_prec_and_spec = is.finite(qd$precursor_mz) & (lengths(qd$mz) > 0L),
-    dalton = dalton,
-    ppm = ppm
-  )
-  merged_mat <- matrix(
-    unlist(hits[cand_cols], use.names = FALSE),
-    nrow = length(mia_spectra),
-    ncol = length(cand_cols),
-    dimnames = list(mia_spectra$SKELETON, cand_cols)
-  )
-
-  log_step(verbose, "Selecting candidate ions per skeleton.")
-  ions_list <- extract_candidate_ions(
-    merged_mat = merged_mat,
-    total_spectra = total_spectra,
+    intensity_min = intensity_min,
+    ions_max = ions_max,
     n_skel_min = n_skel_min,
     n_spec_min = n_spec_min,
-    ions_max = ions_max,
+    ppm = ppm,
+    mcc_min = mcc_min,
     precision_min = precision_min,
     recall_min = recall_min,
-    mcc_min = mcc_min,
-    mrmr_redundancy_weight = mrmr_redundancy_weight
-  )
-  rm(merged_mat)
-
-  if (length(ions_list) == 0L) {
-    return(write_query_table(empty_query_table(), export))
-  }
-
-  log_step(verbose, "Searching ion combinations.")
-  candidates <- prune_combinations_bnb(
-    ions_list = ions_list,
-    skeleton = qd$skeleton,
-    hits_lookup = hits,
-    max_ions = ions_max,
-    decimals = decimals
-  )
-  rm(ions_list, hits)
-
-  skeleton_counts <- table(qd$skeleton)
-
-  final_queries <- summarize_best_queries(
-    candidates = candidates,
-    skeleton_counts = skeleton_counts,
-    total_spectra = total_spectra,
-    decimals = decimals,
-    dalton = dalton,
-    ppm = ppm,
-    intensity_min = intensity_min
+    zero_val = zero_val,
+    mrmr_redundancy_weight = mrmr_redundancy_weight,
+    on_stage = if (isTRUE(verbose)) message else NULL
   )
 
   write_query_table(final_queries, export)

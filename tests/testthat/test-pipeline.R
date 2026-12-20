@@ -730,3 +730,117 @@ testthat::test_that("pipeline handles 1-spectrum, no-collision, and cutoff", {
   )
   testthat::expect_identical(nrow(f_cut(pk_zero, precursorMz = 0.0)), 1L)
 })
+
+testthat::test_that("load_input_spectra preserves valid precursorMz", {
+  df_mix_prec <- make_spectra_df(
+    c("A", "A"),
+    list(100.0, 120.0),
+    precursorMz = c(300.0, NA_real_),
+    PRECURSOR_MZ = c(NA_real_, 400.0)
+  )
+  sp_loaded <- load_input_spectra(df_mix_prec)
+  testthat::expect_identical(
+    as.numeric(Spectra::precursorMz(sp_loaded)),
+    c(300.0, 400.0)
+  )
+})
+
+testthat::test_that("discover_skeleton_queries is pure and recovers truth", {
+  # Empty Spectra returns empty_query_table() without side effects
+  empty_res <- testthat::expect_no_message(
+    discover_skeleton_queries(
+      mia_spectra = Spectra::Spectra(),
+      dalton = 0.01,
+      decimals = 4L,
+      intensity_min = 0.0,
+      ions_max = 4L,
+      n_skel_min = 2L,
+      n_spec_min = 2L,
+      ppm = 0.0,
+      mcc_min = 0.0,
+      precision_min = 0.0,
+      recall_min = 0.0,
+      zero_val = 0.0,
+      mrmr_redundancy_weight = 0.3
+    )
+  )
+  testthat::expect_identical(empty_res, empty_query_table())
+
+  # Planted truth: each class is uniquely separated by a 2-ion conjunction
+  # (every single ion alone leaks into a distractor class, so single-ion
+  # baseline MCC < 1.0 while the planted conjunction achieves MCC = 1.0):
+  #   A: 120_frag & 50_nl   (120_frag leaks to B; 50_nl leaks to C)
+  #   B: 120_frag & 180_frag (beats 180_frag & 75_nl on n_frags tie-break)
+  #   C: 180_frag & 50_nl   (180_frag leaks to B; 50_nl leaks to A)
+  df_planted <- make_spectra_df(
+    skeleton = c(rep("A", 3L), rep("B", 3L), rep("C", 3L)),
+    mz = list(
+      c(120.0, 225.0, 250.0),
+      c(120.0, 325.0, 350.0),
+      c(120.0, 425.0, 450.0),
+      c(120.0, 180.0, 325.0),
+      c(120.0, 180.0, 425.0),
+      c(120.0, 180.0, 525.0),
+      c(180.0, 250.0),
+      c(180.0, 350.0),
+      c(180.0, 450.0)
+    ),
+    intensity = c(
+      rep(list(c(100.0, 80.0, 80.0)), 6L),
+      rep(list(c(100.0, 80.0)), 3L)
+    ),
+    precursorMz = c(300, 400, 500, 400, 500, 600, 300, 400, 500)
+  )
+  sp_planted <- Spectra::Spectra(df_planted)
+  res_planted <- testthat::expect_no_message(
+    discover_skeleton_queries(
+      mia_spectra = sp_planted,
+      dalton = 0.01,
+      decimals = 4L,
+      intensity_min = 0.0,
+      ions_max = 4L,
+      n_skel_min = 3L,
+      n_spec_min = 3L,
+      ppm = 0.0,
+      mcc_min = 0.0,
+      precision_min = 0.0,
+      recall_min = 0.0,
+      zero_val = 0.0,
+      mrmr_redundancy_weight = 0.3
+    )
+  )
+  testthat::expect_equal(res_planted$mcc, c(1.0, 1.0, 1.0), tolerance = 1e-12)
+  testthat::expect_setequal(res_planted$skeleton, c("A", "B", "C"))
+  planted_map <- stats::setNames(
+    res_planted$combined_ions,
+    res_planted$skeleton
+  )
+  testthat::expect_identical(
+    planted_map[c("A", "B", "C")],
+    c(
+      A = "120_frag & 50_nl",
+      B = "120_frag & 180_frag",
+      C = "180_frag & 50_nl"
+    )
+  )
+
+  # Positive intensity rescaling invariance
+  df_scaled <- df_planted
+  df_scaled$intensity <- lapply(df_scaled$intensity, `*`, 1234.5)
+  res_scaled <- discover_skeleton_queries(
+    mia_spectra = Spectra::Spectra(df_scaled),
+    dalton = 0.01,
+    decimals = 4L,
+    intensity_min = 0.0,
+    ions_max = 4L,
+    n_skel_min = 3L,
+    n_spec_min = 3L,
+    ppm = 0.0,
+    mcc_min = 0.0,
+    precision_min = 0.0,
+    recall_min = 0.0,
+    zero_val = 0.0,
+    mrmr_redundancy_weight = 0.3
+  )
+  testthat::expect_identical(res_scaled, res_planted)
+})

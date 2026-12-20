@@ -5,7 +5,7 @@ create_matrix_fast_grid <- function(pks, ref_mz, n_spectra, name) {
   all_int <- unlist(lapply(pks, function(x) x[, 2L]), use.names = FALSE)
   all_int[!is.finite(all_int)] <- 0
   dim(all_int) <- c(length(ref_mz), n_spectra)
-  keep_cols <- rowSums(all_int) > 0
+  keep_cols <- rowSums(all_int > 0) > 0
   spectra_mat <- t(all_int[keep_cols, , drop = FALSE])
   colnames(spectra_mat) <- ref_mz[keep_cols]
   rownames(spectra_mat) <- name
@@ -33,15 +33,15 @@ create_matrix_sparse <- function(pks, lens, n_spectra, name) {
   col_idx <- match(all_mz, u_mz)
 
   spectra_mat <- matrix(0, nrow = n_spectra, ncol = length(u_mz))
-  lin_idx <- row_idx + (col_idx - 1L) * n_spectra
+  lin_idx <- as.double(row_idx) + as.double(col_idx - 1L) * as.double(n_spectra)
   if (anyDuplicated(lin_idx) > 0L) {
     dup_sums <- rowsum(all_int, lin_idx, reorder = FALSE)
-    spectra_mat[as.integer(rownames(dup_sums))] <- dup_sums[, 1L]
+    spectra_mat[as.numeric(rownames(dup_sums))] <- dup_sums[, 1L]
   } else {
     spectra_mat[lin_idx] <- all_int
   }
 
-  keep_cols <- colSums(spectra_mat) > 0
+  keep_cols <- colSums(spectra_mat > 0) > 0
   spectra_mat <- spectra_mat[, keep_cols, drop = FALSE]
   colnames(spectra_mat) <- u_mz[keep_cols]
   rownames(spectra_mat) <- name
@@ -81,4 +81,17 @@ create_matrix <- function(spectra, name, pks = NULL) {
   }
 
   create_matrix_sparse(pks, lens, n_spectra, name)
+}
+
+#' @title Filter matrix
+#'
+#' @param matrix Matrix to filter
+#' @param n Minimum number of non-zero values per column
+#'
+#' @return Filtered matrix with columns having at least `n` non-zero values
+#'
+#' @keywords internal
+#' @noRd
+filter_matrix <- function(matrix, n) {
+  matrix[, colSums(matrix > 0) >= n, drop = FALSE]
 }

@@ -1,3 +1,5 @@
+consensus_weight_offset <- 1.0
+
 #' @title Sum feature matrix columns sharing the same rounded m/z group
 #' @keywords internal
 #' @noRd
@@ -15,11 +17,11 @@ collapse_feature_cols <- function(feature_mat, groups) {
   if (length(nz) > 0L) {
     r <- ((nz - 1L) %% nr) + 1L
     c_old <- ((nz - 1L) %/% nr) + 1L
-    lin_idx <- r + (grp_id[c_old] - 1L) * nr
+    lin_idx <- as.double(r) + as.double(grp_id[c_old] - 1L) * as.double(nr)
     vals <- feature_mat[nz]
     if (anyDuplicated(lin_idx) > 0L) {
       agg <- rowsum(vals, lin_idx, reorder = FALSE)
-      out[as.integer(rownames(agg))] <- agg[, 1L]
+      out[as.numeric(rownames(agg))] <- agg[, 1L]
     } else {
       out[lin_idx] <- vals
     }
@@ -79,12 +81,12 @@ refine_feature_mzs <- function(
   if (length(all_mzs) > 0L) {
     tolerance_vec <- mz_tolerance(all_mzs, dalton, ppm)
     max_tol <- max(tolerance_vec)
-    search_tol <- max_tol + max(abs(all_mzs), 1) * 1e-9 + 1e-9
+    search_tol <- max_tol + search_window_pad(max(abs(all_mzs)))
     left_bounds <- pmax(1L, findInterval(old_colnames - search_tol, all_mzs))
     right_bounds <- findInterval(old_colnames + search_tol, all_mzs)
     # Match Spectra::combinePeaksData(weighted = TRUE) w + 1 weights,
     # clamping negative intensities so weights stay >= 1.
-    w_all <- pmax(0, all_ints) + 1
+    w_all <- pmax(0, all_ints) + consensus_weight_offset
     wmz_all <- all_mzs * w_all
 
     for (i in seq_along(old_colnames)) {

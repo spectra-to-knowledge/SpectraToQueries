@@ -1,3 +1,5 @@
+bitpack_word_bits <- 32L
+
 #' @title Compute absolute binary phi correlations against target columns
 #' @keywords internal
 #' @noRd
@@ -149,7 +151,7 @@ select_forward_mrmr_ions <- function(
   neg_mat,
   is_group,
   ions_max,
-  mrmr_redundancy_weight = 0.3
+  mrmr_redundancy_weight = default_mrmr_redundancy_weight
 ) {
   n_pos <- sum(is_group)
   total_spectra <- nrow(sub_mat)
@@ -199,7 +201,9 @@ select_forward_mrmr_ions <- function(
     redundancy <- if (use_phi) phi_st$phi_sum[remaining] / n_sel else 0.0
     rk <- cache$k[remaining]
     rmcc <- cache$mcc[remaining]
-    improved <- rk > 0L & rmcc > active_mccs[pmax(1L, rk)]
+    improved <- rk > 0L &
+      rmcc > active_mccs[pmax(1L, rk)] &
+      rmcc > cand_mcc[remaining]
     best_conj_mcc <- cand_mcc[remaining]
     best_conj_mcc[improved] <- rmcc[improved]
     best_conj_k <- integer(length(remaining))
@@ -244,7 +248,7 @@ select_forward_mrmr_ions <- function(
       total_spectra
     )
 
-    if (best_conj_mcc[best_pos] > cand_mcc[chosen]) {
+    if (best_conj_k[best_pos] > 0L) {
       conj_vec <- active_conjs[[best_conj_k[best_pos]]] & chosen_vec
       n_active <- n_active + 1L
       active_conjs[[n_active]] <- conj_vec
@@ -303,15 +307,18 @@ dedup_binary_cols <- function(mat) {
   }
 
   gid <- match(cs[active], cs[active])
-  n_words <- (nr + 31L) %/% 32L
+  n_words <- (nr + bitpack_word_bits - 1L) %/% bitpack_word_bits
   for (w in seq_len(n_words)) {
-    r1 <- (w - 1L) * 32L + 1L
-    r2 <- min(w * 32L, nr)
+    r1 <- (w - 1L) * bitpack_word_bits + 1L
+    r2 <- min(w * bitpack_word_bits, nr)
     m <- length(active)
     chunk <- mat[r1:r2, active, drop = FALSE]
     len_r <- r2 - r1 + 1L
-    if (len_r < 32L) {
-      chunk <- rbind(chunk, matrix(FALSE, nrow = 32L - len_r, ncol = m))
+    if (len_r < bitpack_word_bits) {
+      chunk <- rbind(
+        chunk,
+        matrix(FALSE, nrow = bitpack_word_bits - len_r, ncol = m)
+      )
     }
     word <- packBits(chunk, type = "integer")
     w_id <- match(word, word)
@@ -338,7 +345,7 @@ select_mrmr_ions <- function(
   nz_mat,
   is_group,
   ions_max,
-  mrmr_redundancy_weight = 0.3,
+  mrmr_redundancy_weight = default_mrmr_redundancy_weight,
   cand_col_idx = NULL
 ) {
   n_cand <- length(cand_ions)
@@ -399,14 +406,15 @@ extract_candidate_ions <- function(
   precision_min,
   recall_min,
   mcc_min,
-  mrmr_redundancy_weight = 0.3
+  mrmr_redundancy_weight = default_mrmr_redundancy_weight
 ) {
   groups_vec <- normalize_skeleton_labels(rownames(merged_mat))
   group_counts_tab <- table(groups_vec)
   group_count_vec <- as.integer(group_counts_tab[groups_vec])
 
   # Count ion presence across all spectra so small-group FPs are included
-  nz_mat <- if (is.logical(merged_mat)) merged_mat else merged_mat != 0
+  nz_mat <- !is.na(merged_mat) &
+    (if (is.logical(merged_mat)) merged_mat else merged_mat != 0)
   col_counts <- colSums(nz_mat)
   keep_ions <- col_counts >= n_spec_min
   nz_mat <- nz_mat[, keep_ions, drop = FALSE]

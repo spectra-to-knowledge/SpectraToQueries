@@ -1,14 +1,18 @@
+massql_num_digits <- 15L
+massql_tol_step_da <- 1e-6
+massql_tol_eps_ulps <- 64
+
 #' @title Format numbers without scientific notation
 #' @keywords internal
 #' @noRd
-fmt_num <- function(x) {
+fmt_num <- function(x, digits = massql_num_digits) {
   vapply(
     x,
     format,
     character(1L),
     scientific = FALSE,
     trim = TRUE,
-    digits = 15L
+    digits = digits
   )
 }
 
@@ -189,13 +193,21 @@ format_massql_tolerance <- function(
   eff_da <- if (is_nl) {
     dalton
   } else {
-    # Round up to 1e-6 Da so the emitted window contains the match window;
-    # the inner round() absorbs floating-point noise before ceiling(), and
-    # max(1e-6, ...) keeps tiny positive dalton > 0 from rounding to 0.
-    max(
-      1e-6,
-      ceiling(round(mz_tolerance(max(mzs), dalton, ppm) * 1e6, 6L)) / 1e6
-    )
+    # Round up to MASSQL_TOL_STEP_DA so the emitted window strictly contains
+    # the match window; snap only within IEEE-754 rounding noise of an exact
+    # multiple, and floor at MASSQL_TOL_STEP_DA so tiny positive dalton > 0
+    # never rounds down to 0.
+    scaled <- mz_tolerance(max(mzs), dalton, ppm) / massql_tol_step_da
+    nearest <- round(scaled)
+    tol_steps <- if (
+      abs(scaled - nearest) <=
+        massql_tol_eps_ulps * .Machine$double.eps * max(1, abs(scaled))
+    ) {
+      nearest
+    } else {
+      ceiling(scaled)
+    }
+    max(massql_tol_step_da, tol_steps * massql_tol_step_da)
   }
   paste0(":TOLERANCEMZ=", fmt_num(eff_da), int_mod)
 }

@@ -355,6 +355,18 @@ testthat::test_that("MS2PROD TOLERANCEMZ contains the internal match window", {
     to_massql("100_frag", dalton = 1e-13, ppm = 0),
     "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.000001"
   )
+  # Boundary case that round(..., 6L) previously rounded down below exact
+  mz_edge <- 100.00000001
+  exact_edge <- 0.01 + mz_edge * 30 / 1e6
+  q_edge <- to_massql(
+    paste0(format(mz_edge, digits = 15L), "_frag"),
+    dalton = 0.01,
+    ppm = 30
+  )
+  tol_edge <- as.numeric(sub(".*TOLERANCEMZ=", "", q_edge))
+  testthat::expect_true(tol_edge >= exact_edge)
+  testthat::expect_true(tol_edge - exact_edge < 1e-6)
+
   set.seed(1L)
   mzs <- round(stats::runif(200L, 50, 2000), 4L)
   tols <- vapply(
@@ -366,6 +378,6 @@ testthat::test_that("MS2PROD TOLERANCEMZ contains the internal match window", {
     numeric(1L)
   )
   exact <- 0.01 + mzs * 30 / 1e6
-  testthat::expect_true(all(tols >= exact - 1e-12))
+  testthat::expect_true(all(tols >= exact))
   testthat::expect_true(all(tols - exact < 1e-6))
 })

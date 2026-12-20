@@ -315,7 +315,7 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
           numeric(1L)
         )
         bk <- which.max(mccs_k)
-        if (mccs_k[bk] > active_mcc[bk]) {
+        if (mccs_k[bk] > active_mcc[bk] && mccs_k[bk] > cand_mcc[rem[r_i]]) {
           best_c[r_i] <- mccs_k[bk]
           best_k_vec[r_i] <- bk
         }
@@ -647,6 +647,136 @@ testthat::test_that("calc_mcc_vec matches hand-computed confusion matrices", {
   )
   testthat::expect_identical(calc_mcc_vec(0, 0, 3, 6), 0)
   testthat::expect_identical(calc_mcc_vec(3, 0, 3, 3), 0)
+
+  # Symmetry: swapping classes preserves MCC; inverting predictions flips sign
+  testthat::expect_equal(
+    calc_mcc_vec(tp = 4, fp = 2, n_pos = 5, total_spectra = 20),
+    calc_mcc_vec(tp = 13, fp = 1, n_pos = 15, total_spectra = 20),
+    tolerance = 1e-12
+  )
+  testthat::expect_equal(
+    calc_mcc_vec(tp = 1, fp = 13, n_pos = 5, total_spectra = 20),
+    -calc_mcc_vec(tp = 4, fp = 2, n_pos = 5, total_spectra = 20),
+    tolerance = 1e-12
+  )
+
+  # Overflow-safe denominator and invalid-count NA guard (no warnings)
+  testthat::expect_equal(
+    calc_mcc_vec(1e100, 0, 1e100, 2e100),
+    1.0,
+    tolerance = 1e-12
+  )
+  testthat::expect_no_warning(
+    testthat::expect_identical(
+      calc_mcc_vec(
+        tp = c(5, -1, 1, 1),
+        fp = c(0, 0, -1, 5),
+        n_pos = c(3, 3, 3, 3),
+        total_spectra = c(6, 6, 6, 6)
+      ),
+      rep(NA_real_, 4L)
+    )
+  )
+})
+
+testthat::test_that("forward mRMR, intensity bounds, and tie-breaks hold", {
+  # Regression: active_1 (MCC 0.1667), col 2 (0.5833), col 3 (0.4082)
+  # MCC(1&2) = 0.3563 > active_1 yet < col 2; must NOT downgrade col 2.
+  sub_dg <- cbind(
+    "100_frag" = c(
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE
+    ),
+    "200_frag" = c(
+      TRUE,
+      TRUE,
+      TRUE,
+      FALSE,
+      TRUE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE
+    ),
+    "300_frag" = c(
+      FALSE,
+      TRUE,
+      TRUE,
+      TRUE,
+      TRUE,
+      TRUE,
+      FALSE,
+      FALSE,
+      FALSE,
+      FALSE
+    )
+  )
+  g_dg <- c(rep(TRUE, 4L), rep(FALSE, 6L))
+  mcc_dg <- calc_mcc_vec(
+    colSums(sub_dg[g_dg, ]),
+    colSums(sub_dg[!g_dg, ]),
+    4,
+    10
+  )
+  testthat::expect_identical(
+    select_forward_mrmr_ions(
+      selected = 1L,
+      cand_mcc = mcc_dg,
+      sub_mat = sub_dg,
+      neg_mat = sub_dg[!g_dg, , drop = FALSE],
+      is_group = g_dg,
+      ions_max = 2L,
+      mrmr_redundancy_weight = 0
+    ),
+    c(1L, 2L)
+  )
+
+  # Exact integer percentage bounds (29%, 57%, 58%) and scaling invariance
+  for (pct in c(29, 57, 58)) {
+    for (sc in c(1e-4, 1.0, 1e6)) {
+      sp_pct <- Spectra::Spectra(make_spectra_df(
+        "A",
+        list(c(100.0, 200.0)),
+        list(c(pct * sc, 100 * sc)),
+        precursorMz = 300.0
+      ))
+      testthat::expect_identical(
+        prepare_query_data(sp_pct, intensity_min = pct)$mz[[1L]],
+        c(100.0, 200.0)
+      )
+    }
+  }
+
+  # At intensity_min = 0, drop NA/NaN/Inf/negative intensities, keep 0.0
+  sp_bad_int <- Spectra::Spectra(make_spectra_df(
+    c("A", "B"),
+    list(c(100.0, 120.0, 140.0, 160.0, 180.0, 200.0), c(100.0, 200.0)),
+    list(c(NA_real_, NaN, Inf, -5.0, 0.0, 100.0), c(-1.0, 100.0)),
+    precursorMz = c(300.0, 300.0)
+  ))
+  testthat::expect_identical(
+    prepare_query_data(sp_bad_int, intensity_min = 0.0)$mz,
+    list(c(180.0, 200.0), 200.0)
+  )
+
+  # extract_candidate_ions ignores NA entries in merged_mat
+  mat_na <- matrix(
+    c(TRUE, TRUE, NA, FALSE, FALSE, FALSE, TRUE, TRUE),
+    nrow = 4L,
+    ncol = 2L,
+    dimnames = list(c("A", "A", "B", "B"), c("100_frag", "200_frag"))
+  )
+  res_na <- extract_candidate_ions(mat_na, 4L, 2L, 2L, 2L, 0, 0, 0)
+  testthat::expect_identical(res_na, list(A = "100_frag", B = "200_frag"))
 })
 
 testthat::test_that("branch-and-bound selection equals exhaustive search", {
