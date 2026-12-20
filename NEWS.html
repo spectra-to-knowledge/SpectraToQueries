@@ -205,9 +205,14 @@ ul.task-list li input[type="checkbox"] {
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#spectratoqueries-0.1.0" id="toc-spectratoqueries-0.1.0" class="nav-link active" data-scroll-target="#spectratoqueries-0.1.0">SpectraToQueries 0.1.0</a>
+  <li><a href="#spectratoqueries-development-version" id="toc-spectratoqueries-development-version" class="nav-link active" data-scroll-target="#spectratoqueries-development-version">SpectraToQueries (development version)</a>
   <ul class="collapse">
+  <li><a href="#validation" id="toc-validation" class="nav-link" data-scroll-target="#validation">Validation</a></li>
   <li><a href="#new-features" id="toc-new-features" class="nav-link" data-scroll-target="#new-features">New features</a></li>
+  </ul></li>
+  <li><a href="#spectratoqueries-0.1.0" id="toc-spectratoqueries-0.1.0" class="nav-link" data-scroll-target="#spectratoqueries-0.1.0">SpectraToQueries 0.1.0</a>
+  <ul class="collapse">
+  <li><a href="#new-features-1" id="toc-new-features-1" class="nav-link" data-scroll-target="#new-features-1">New features</a></li>
   <li><a href="#breaking-changes" id="toc-breaking-changes" class="nav-link" data-scroll-target="#breaking-changes">Breaking changes</a></li>
   <li><a href="#bug-fixes" id="toc-bug-fixes" class="nav-link" data-scroll-target="#bug-fixes">Bug fixes</a></li>
   <li><a href="#performance" id="toc-performance" class="nav-link" data-scroll-target="#performance">Performance</a></li>
@@ -232,10 +237,42 @@ ul.task-list li input[type="checkbox"] {
 
 
 
-<section id="spectratoqueries-0.1.0" class="level1">
-<h1>SpectraToQueries 0.1.0</h1>
+<section id="spectratoqueries-development-version" class="level1">
+<h1>SpectraToQueries (development version)</h1>
+<p>All additions are opt-in: with default arguments, <code>spectra_to_queries()</code> returns the same queries as without them (the bundled reference tables are byte-identical).</p>
+<section id="validation" class="level2">
+<h2 class="anchored" data-anchor-id="validation">Validation</h2>
+<ul>
+<li><p><code>cv_folds</code> adds a pooled out-of-fold <code>cv_mcc</code> from deterministic stratified folds; <code>cv_group</code> names a metadata column whose values stay within one fold. A class is learned on a training fold when it has at least <code>max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))</code> spectra there.</p></li>
+<li><p><code>spectra_to_queries(validate = TRUE)</code> estimates how queries perform on structures absent from the library and whether they beat chance:</p>
+<ul>
+<li>the same cross-validation, refitting the whole configured pipeline on each training split; without <code>cv_group</code>, all spectra of one structure (InChIKey first block, else InChI main layers, else SMILES) stay in the same fold (<code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>);</li>
+<li>a label-permutation null rerunning the full selection, with labels permuted between structures of equal spectrum count (<code>perm_p</code>, and Benjamini-Hochberg <code>perm_q</code> across classes);</li>
+<li>group bootstrap percentile intervals of the in-sample MCC of the selected rule (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>).</li>
+</ul>
+<p>Cross-validation uses no random numbers; permutation and bootstrap use <code>control$seed</code> and restore the caller’s random number stream.</p></li>
+<li><p><code>report = "full"</code> adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code>.</p></li>
+<li><p>On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean cross-validated MCC of about 0.17; several classes have only two or three distinct structures. See the vignette and <code>data/interim/validation.tsv</code>.</p></li>
+</ul>
+</section>
 <section id="new-features" class="level2">
 <h2 class="anchored" data-anchor-id="new-features">New features</h2>
+<ul>
+<li><code>feature_mode = "formula"</code> annotates each peak with a subformula of its precursor ion (from <code>INCHI</code> or <code>FORMULA</code> plus <code>ADDUCT</code>, checked against <code>precursorMz</code>), drops unexplained peaks, and builds candidates from theoretical fragment and loss masses; reports gain <code>combined_formulas</code>.</li>
+<li><code>background</code> adds non-target spectra as negatives during learning and evaluation, and reports <code>bg_n</code>, <code>bg_fp</code>, <code>bg_fpr</code>, and <code>fdr_at_prevalence</code>.</li>
+<li><code>search = "exhaustive"</code> replaces mRMR preselection by Branch-and-Bound over all filtered candidates (<code>search_complete</code> flags runs stopped by <code>control$max_nodes</code>).</li>
+<li><code>max_clauses</code> learns disjunctions of conjunctions (<code>A &amp; B | C</code>), emitted as MassQL <code>OR</code> conditions or <code>" ||| "</code>-joined queries.</li>
+<li><code>precursor_range = TRUE</code> restricts each rule to the class precursor range, emitted as <code>MS2PREC=X AND X=range(min=, max=)</code>.</li>
+<li><code>class_col</code> selects the label column, and <code>control</code> groups advanced settings.</li>
+<li><code>to_massql()</code> gains <code>precursor_range</code>.</li>
+<li><code>tools/massql_parity.py</code> checks that emitted queries reproduce internal hit counts with upstream <code>massql</code>.</li>
+</ul>
+</section>
+</section>
+<section id="spectratoqueries-0.1.0" class="level1">
+<h1>SpectraToQueries 0.1.0</h1>
+<section id="new-features-1" class="level2">
+<h2 class="anchored" data-anchor-id="new-features-1">New features</h2>
 <ul>
 <li><code>spectra_to_queries()</code> now exposes <code>cv_folds = NULL</code> and <code>cv_group = NULL</code> to report deterministic, zero-RNG stratified (and optionally grouped) pooled out-of-fold <code>cv_mcc</code>.</li>
 <li><code>spectra_to_queries()</code> now exposes <code>mrmr_redundancy_weight = 0.3</code> to configure or disable (<code>0</code>) the negative-class <code>phi</code> correlation redundancy penalty during candidate selection, and <code>verbose = FALSE</code> to opt into progress messages.</li>

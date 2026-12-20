@@ -273,7 +273,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   dalton = 0.01,
   ppm = 30,
   intensity_min = 0,
-  query_sep = " ||| "
+  query_sep = " ||| ",
+  precursor_range = NULL
 )
 </code></pre>
 </section>
@@ -318,6 +319,14 @@ Minimal relative intensity threshold in percent (<code>INTENSITYPERCENT</code>).
 </td>
 <td>
 Separator string used to join independent MassQL queries from unfactorable disjunctions (default <code>” ||| “</code>, the GNPS/MassQL batch separator), or <code>NULL</code> to return a <code>list</code> of character vectors of standalone MassQL queries.
+</td>
+</tr>
+<tr>
+<td style="white-space: collapse; font-family: monospace; vertical-align: top">
+<code id="precursor_range">precursor_range</code>
+</td>
+<td>
+Optional closed precursor m/z range restricting every query, emitted as <code style="white-space: pre;">MS2PREC=X AND X=range(min=lo, max=hi)</code>: either a numeric vector <code>c(lo, hi)</code> applied to all queries, or a two-column numeric matrix with one row per query (rows containing <code>NA</code> add no condition). Default is <code>NULL</code> (no precursor condition).
 </td>
 </tr>
 </tbody></table>
