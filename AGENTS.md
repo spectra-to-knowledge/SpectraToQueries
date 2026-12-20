@@ -27,12 +27,10 @@ reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
 
 ## Repository Map
 
-- `R/`: Package source (`spectra_to_queries.R`, `to_massql.R`,
-  `harmonize_mzs.R`, `refine_feature_mzs.R`, `create_matrix.R`,
-  `filter_matrix.R`, `normalize_peaks.R`, `query_hits.R`, `mcc.R`,
-  `select_candidates.R`, `search_combinations.R`, `create_dir.R`,
-  `input_checks.R`, `spectra_df.R`, `spectra_io.R`, `data.R`,
-  `SpectraToQueries-package.R`).
+- `R/`: Package source (`SpectraToQueries-package.R`, `data.R`,
+  `input_checks.R`, `spectra_io.R`, `preprocess_spectra.R`, `feature_matrix.R`,
+  `mcc.R`, `query_hits.R`, `select_candidates.R`, `search_combinations.R`,
+  `cross_validation.R`, `to_massql.R`, `spectra_to_queries.R`).
 - `tests/testthat/`: `test-architecture.R`, `test-to_massql.R`,
   `test-preprocessing.R`, `test-scoring.R`, `test-pipeline.R`,
   `test-properties.R`, and `helper-spectra.R`.
@@ -45,7 +43,8 @@ reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
 - `vignettes/`: `spectra-to-queries.qmd` (excluded from tarball via
   `.Rbuildignore`, built by `altdoc` on CI).
 - `.github/workflows/`: CI for `R-CMD-check`, `format-check`, `test-coverage`
-  (`100%`), `external-use`, `altdoc`, and `update-citation-cff`.
+  (`100%`), `external-use`, `altdoc`, `archive-github-pages`, `clear-cache`,
+  `r-license-report`, and `update-citation-cff`.
 
 ## Non-Negotiable Rules
 

@@ -56,7 +56,8 @@ the explicit r-universe repository key so `cffr` does not default to
 Rscript --vanilla -e 'cffr::cff_write(keys = list(repository = "https://spectra-to-knowledge.r-universe.dev"))'
 ```
 
-Then run `prek run --files CITATION.cff` (twice if hooks trim trailing spaces).
+The `update-citation-cff.yaml` workflow automatically normalizes trailing
+whitespace and EOF newlines after `cff_write()`.
 
 ## 5. Definition of Done Before Committing
 
