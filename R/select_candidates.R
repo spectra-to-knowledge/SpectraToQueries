@@ -354,7 +354,13 @@ select_mrmr_ions <- function(
   }
 
   is_frag <- is_frag_ion(cand_ions)
-  ord <- order(cand_mcc, cand_recall, is_frag, decreasing = TRUE)
+  ion_prefix <- substr(
+    cand_ions,
+    1L,
+    nchar(cand_ions) - ifelse(is_frag, 5L, 3L)
+  )
+  ion_num <- suppressWarnings(as.numeric(ion_prefix))
+  ord <- order(-cand_mcc, -cand_recall, !is_frag, ion_num, cand_ions)
   cand_ions <- cand_ions[ord]
   cand_mcc <- cand_mcc[ord]
   cand_recall <- cand_recall[ord]

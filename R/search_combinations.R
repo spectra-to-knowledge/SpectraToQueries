@@ -353,26 +353,30 @@ summarize_best_queries <- function(
     integer(1L)
   )
 
-  # Rank by rounded MCC, parsimony, unrounded MCC, precision, and fragments
-  ord <- order(
-    mcc_vec,
-    -n_ions_vec,
-    mcc_raw_vec,
-    prec_vec,
-    n_frags_vec,
-    decreasing = TRUE
-  )
-  skel_vec <- skel_vec[ord]
-  mcc_vec <- mcc_vec[ord]
-  ions_vec <- ions_vec[ord]
-
-  first <- !duplicated(skel_vec)
-  combined_vec <- vapply(
-    ions_vec[first],
+  canonical_vec <- vapply(
+    ions_vec,
     canonical_ion_conjunction,
     character(1L),
     USE.NAMES = FALSE
   )
+
+  # Rank by rounded MCC, parsimony, unrounded MCC, precision, fragments,
+  # canonical ion conjunction, and skeleton name
+  ord <- order(
+    -mcc_vec,
+    n_ions_vec,
+    -mcc_raw_vec,
+    -prec_vec,
+    -n_frags_vec,
+    canonical_vec,
+    skel_vec
+  )
+  skel_vec <- skel_vec[ord]
+  mcc_vec <- mcc_vec[ord]
+  canonical_vec <- canonical_vec[ord]
+
+  first <- !duplicated(skel_vec)
+  combined_vec <- canonical_vec[first]
   data.frame(
     skeleton = skel_vec[first],
     mcc = mcc_vec[first],

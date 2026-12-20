@@ -247,7 +247,13 @@ testthat::test_that("compute_abs_phi_to_cols and mrmr_redundancy_weight work", {
     weight
   ) {
     is_frag <- endsWith(cand_ions, "_frag")
-    ord <- order(cand_mcc, cand_recall, is_frag, decreasing = TRUE)
+    ion_prefix <- substr(
+      cand_ions,
+      1L,
+      nchar(cand_ions) - ifelse(is_frag, 5L, 3L)
+    )
+    ion_num <- suppressWarnings(as.numeric(ion_prefix))
+    ord <- order(-cand_mcc, -cand_recall, !is_frag, ion_num, cand_ions)
     cand_ions <- cand_ions[ord]
     cand_mcc <- cand_mcc[ord]
     cand_recall <- cand_recall[ord]
@@ -1268,4 +1274,95 @@ testthat::test_that("scoring and deduplication handle edge boundaries", {
     logical(1L),
     c("a", "b")
   )))
+})
+
+testthat::test_that("tie-breaking is invariant to ion and candidate order", {
+  # Column-permutation invariance for select_mrmr_ions() under exact ties
+  nz_tie <- cbind(
+    "10_frag" = c(TRUE, TRUE, FALSE, FALSE),
+    "100_frag" = c(TRUE, TRUE, FALSE, FALSE),
+    "20_nl" = c(TRUE, TRUE, FALSE, FALSE),
+    "2_nl" = c(TRUE, TRUE, FALSE, FALSE),
+    "30_frag" = c(TRUE, FALSE, TRUE, FALSE),
+    "40_frag" = c(TRUE, FALSE, FALSE, TRUE)
+  )
+  grp_tie <- c(TRUE, TRUE, FALSE, FALSE)
+  tp_tie <- colSums(nz_tie[grp_tie, , drop = FALSE])
+  fp_tie <- colSums(nz_tie[!grp_tie, , drop = FALSE])
+  mcc_tie <- calc_mcc_vec(tp_tie, fp_tie, 2, 4)
+  rec_tie <- tp_tie / 2
+
+  base_sel <- select_mrmr_ions(
+    cand_ions = colnames(nz_tie),
+    cand_mcc = mcc_tie,
+    cand_recall = rec_tie,
+    nz_mat = nz_tie,
+    is_group = grp_tie,
+    ions_max = 3L
+  )
+  testthat::expect_identical(base_sel[1L], "10_frag")
+
+  set.seed(123L)
+  for (i in seq_len(10L)) {
+    p <- sample.int(ncol(nz_tie))
+    nz_perm <- nz_tie[, p, drop = FALSE]
+    perm_sel <- select_mrmr_ions(
+      cand_ions = colnames(nz_perm),
+      cand_mcc = mcc_tie[p],
+      cand_recall = rec_tie[p],
+      nz_mat = nz_perm,
+      is_group = grp_tie,
+      ions_max = 3L
+    )
+    testthat::expect_identical(perm_sel, base_sel)
+  }
+
+  # Candidate-order invariance for summarize_best_queries() under exact ties
+  cands_ord <- list(
+    skeleton = c("SkelB", "SkelA", "SkelA", "SkelB", "SkelA"),
+    ions = list(
+      c("200_frag", "100_frag"),
+      c("300_frag", "100_frag"),
+      c("100_frag", "200_frag"),
+      c("100_frag", "150_frag"),
+      c("200_frag", "100_frag")
+    ),
+    tp = c(2, 2, 2, 2, 2),
+    fp = c(0, 0, 0, 0, 0)
+  )
+  skel_counts <- table(c("SkelA", "SkelA", "SkelB", "SkelB"))
+  base_sum <- summarize_best_queries(
+    candidates = cands_ord,
+    skeleton_counts = skel_counts,
+    total_spectra = 4,
+    decimals = 4L,
+    dalton = 0.01,
+    ppm = 0,
+    intensity_min = 0
+  )
+  testthat::expect_identical(base_sum$skeleton, c("SkelB", "SkelA"))
+  testthat::expect_identical(
+    base_sum$combined_ions,
+    c("100_frag & 150_frag", "100_frag & 200_frag")
+  )
+
+  for (i in seq_len(10L)) {
+    p <- sample.int(length(cands_ord$ions))
+    cands_perm <- list(
+      skeleton = cands_ord$skeleton[p],
+      ions = cands_ord$ions[p],
+      tp = cands_ord$tp[p],
+      fp = cands_ord$fp[p]
+    )
+    perm_sum <- summarize_best_queries(
+      candidates = cands_perm,
+      skeleton_counts = skel_counts,
+      total_spectra = 4,
+      decimals = 4L,
+      dalton = 0.01,
+      ppm = 0,
+      intensity_min = 0
+    )
+    testthat::expect_identical(perm_sum, base_sum)
+  }
 })

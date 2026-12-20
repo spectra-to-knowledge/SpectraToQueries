@@ -51,23 +51,23 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       "223.0805_nl & 253.0909_nl",
       "134.0957_frag & 137.1209_nl & 166.1226_nl",
       "124.0426_frag & 227.115_nl",
-      "253.1657_nl & 270.1587_nl",
+      "172.1086_nl & 270.1587_nl",
       "210.0999_frag & 88.0173_nl",
-      "135.0664_frag & 320.1035_frag",
+      "135.0664_frag & 277.0971_frag",
       "134.0597_frag & 151.0527_frag & 106.0712_nl & 134.088_nl",
       "152.0603_frag & 188.1291_nl",
       "131.085_frag & 144.1059_frag & 169.0841_frag",
-      "191.0968_frag & 195.0907_nl",
+      "191.0968_frag & 120.068_nl",
       "77.0842_nl & 107.0593_nl",
       "294.1048_frag & 144.1014_nl",
       "196.1118_frag & 17.0067_nl",
       "150.1262_frag & 101.1184_nl",
       "168.1938_frag",
       "277.1246_frag & 367.1656_frag",
-      "173.0824_frag & 230.1189_frag & 253.133_nl",
+      "172.0749_frag & 230.1189_frag & 253.133_nl",
       "140.108_frag & 226.1185_nl",
       "394.1874_nl",
-      "212.1303_frag & 227.1477_nl",
+      "212.1303_frag & 212.1221_nl",
       "143.065_nl & 169.1433_nl"
     ),
     massql = c(
@@ -87,7 +87,7 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2NL=253.1657:TOLERANCEMZ=0.01 AND MS2NL=270.1587:TOLERANCEMZ=0.01"
+        "MS2NL=172.1086:TOLERANCEMZ=0.01 AND MS2NL=270.1587:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
@@ -97,7 +97,7 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=135.0664:TOLERANCEMZ=0.014052 AND",
-        "MS2PROD=320.1035:TOLERANCEMZ=0.019604"
+        "MS2PROD=277.0971:TOLERANCEMZ=0.018313"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
@@ -119,7 +119,7 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=191.0968:TOLERANCEMZ=0.015733 AND",
-        "MS2NL=195.0907:TOLERANCEMZ=0.01"
+        "MS2NL=120.068:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
@@ -148,7 +148,7 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
-        "MS2PROD=173.0824:TOLERANCEMZ=0.015193 AND",
+        "MS2PROD=172.0749:TOLERANCEMZ=0.015163 AND",
         "MS2PROD=230.1189:TOLERANCEMZ=0.016904 AND",
         "MS2NL=253.133:TOLERANCEMZ=0.01"
       ),
@@ -161,7 +161,7 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=212.1303:TOLERANCEMZ=0.016364 AND",
-        "MS2NL=227.1477:TOLERANCEMZ=0.01"
+        "MS2NL=212.1221:TOLERANCEMZ=0.01"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
@@ -220,14 +220,14 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       "240.0973_frag & 199.0833_nl & 223.0805_nl",
       "132.0446_frag & 142.0647_frag & 253.133_nl",
       "210.0999_frag & 88.0173_nl",
-      "135.0664_frag & 320.1035_frag",
-      "191.0968_frag & 220.076_frag & 133.0745_nl",
+      "135.0664_frag & 277.0971_frag",
+      "191.0968_frag & 204.0649_frag & 133.0745_nl",
       "77.0842_nl & 107.0593_nl",
       "164.068_frag & 217.1126_nl",
       "294.1048_frag & 144.1014_nl",
       "131.085_frag & 144.1059_frag & 169.0841_frag",
       "196.1118_frag & 17.0067_nl",
-      "107.049_frag & 338.1574_frag",
+      "107.049_frag & 154.1757_frag",
       "116.0538_frag & 138.1283_nl",
       "140.108_frag & 226.1185_nl",
       "394.1874_nl",
@@ -259,12 +259,12 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=135.0664:TOLERANCEMZ=0.014052 AND",
-        "MS2PROD=320.1035:TOLERANCEMZ=0.019604"
+        "MS2PROD=277.0971:TOLERANCEMZ=0.018313"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=191.0968:TOLERANCEMZ=0.015733 AND",
-        "MS2PROD=220.076:TOLERANCEMZ=0.016603 AND",
+        "MS2PROD=204.0649:TOLERANCEMZ=0.016122 AND",
         "MS2NL=133.0745:TOLERANCEMZ=0.01"
       ),
       paste(
@@ -295,7 +295,7 @@ testthat::test_that("golden MIADB raw and grouped tables match in tarball", {
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
         "MS2PROD=107.049:TOLERANCEMZ=0.013212 AND",
-        "MS2PROD=338.1574:TOLERANCEMZ=0.020145"
+        "MS2PROD=154.1757:TOLERANCEMZ=0.014626"
       ),
       paste(
         "QUERY scaninfo(MS2DATA) WHERE",
@@ -341,20 +341,20 @@ testthat::test_that("golden subset pins ppm-only, da-only, intensity_min", {
       skeleton = c("Iboga", "Aspidosperma", "Corynanthean"),
       mcc = c(0.6896, 0.6576, 0.4588),
       combined_ions = c(
-        "198.0893_frag & 224.1045_frag",
+        "147.0703_frag & 198.0893_frag",
         "167.096_nl",
-        "145.0832_frag & 143.0735_nl"
+        "116.0571_frag & 143.0735_nl"
       ),
       massql = c(
         paste(
           "QUERY scaninfo(MS2DATA) WHERE",
-          "MS2PROD=198.0893:TOLERANCEPPM=30 AND",
-          "MS2PROD=224.1045:TOLERANCEPPM=30"
+          "MS2PROD=147.0703:TOLERANCEPPM=30 AND",
+          "MS2PROD=198.0893:TOLERANCEPPM=30"
         ),
         "QUERY scaninfo(MS2DATA) WHERE MS2NL=167.096:TOLERANCEPPM=30",
         paste(
           "QUERY scaninfo(MS2DATA) WHERE",
-          "MS2PROD=145.0832:TOLERANCEPPM=30 AND MS2NL=143.0735:TOLERANCEPPM=30"
+          "MS2PROD=116.0571:TOLERANCEPPM=30 AND MS2NL=143.0735:TOLERANCEPPM=30"
         )
       ),
       stringsAsFactors = FALSE
