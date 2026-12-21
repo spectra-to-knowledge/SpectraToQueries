@@ -12,8 +12,10 @@ background_label <- function() {
 #'   best-conjunction search. A branch is expanded only while its admissible
 #'   bound `MCC(tp_union, fp_base)` (no superset can gain positives or lose
 #'   base false positives) rounded to `decimals` exceeds the best rounded MCC
-#'   found so far, and a child is kept only if it removes at least one false
-#'   positive. Search stops after `max_nodes` node expansions.
+#'   found so far (or equals it when the next depth does not exceed the
+#'   shortest length tying that best score), and a child is kept only if it
+#'   removes at least one false positive. Search stops after `max_nodes` node
+#'   expansions.
 #' @return `list(skeleton, ions, tp, fp, complete)`: all evaluated
 #'   conjunctions tying the best rounded MCC (for
 #'   `summarize_best_queries()`), and whether the search finished.
@@ -30,6 +32,15 @@ search_best_conjunction <- function(
   base_hits = NULL
 ) {
   m <- length(cands)
+  if (m == 0L) {
+    return(list(
+      skeleton = character(0L),
+      ions = list(),
+      tp = numeric(0L),
+      fp = numeric(0L),
+      complete = TRUE
+    ))
+  }
   n_total <- sum(!is.na(labels))
   is_pos <- !is.na(labels) & labels == s
   is_neg <- !is.na(labels) & labels != s
@@ -58,15 +69,20 @@ search_best_conjunction <- function(
 
   st <- new.env(parent = emptyenv())
   st$best <- best
+  st$best_len <- Inf
   st$nodes <- 0L
   st$complete <- TRUE
   st$found <- list()
   record <- function(idx, tp, fp, mcc) {
     if (mcc > st$best) {
       st$best <- mcc
+      st$best_len <- length(idx)
       st$found <- list()
     }
     if (mcc >= st$best) {
+      if (length(idx) < st$best_len) {
+        st$best_len <- length(idx)
+      }
       st$found[[length(st$found) + 1L]] <- list(
         ions = cands[idx],
         tp = tp_b + tp,
@@ -113,8 +129,10 @@ search_best_conjunction <- function(
     }
     # Explore the most promising children first so the bound tightens early
     ub_v <- score(tp_v, 0)
+    next_depth <- length(idx) + 2L
     for (r in order(mcc_v, decreasing = TRUE)) {
-      if (fp_v[r] > 0 && ub_v[r] > st$best) {
+      can_tie <- ub_v[r] == st$best && next_depth <= st$best_len
+      if (fp_v[r] > 0 && (ub_v[r] > st$best || can_tie)) {
         j <- js[r]
         expand(
           c(idx, j),
@@ -131,7 +149,11 @@ search_best_conjunction <- function(
   if (max_ions > 1L) {
     ub1 <- score(tp1, 0)
     for (j in order(mcc1, decreasing = TRUE)) {
-      if (fp1[j] > 0 && tp1[j] > 0 && ub1[j] > st$best) {
+      if (
+        fp1[j] > 0 &&
+          tp1[j] > 0 &&
+          (ub1[j] > st$best || (ub1[j] == st$best && 2L <= st$best_len))
+      ) {
         expand(
           j,
           which(pos_mat[, j]),
@@ -151,46 +173,6 @@ search_best_conjunction <- function(
     fp = vapply(found, `[[`, numeric(1L), "fp"),
     complete = st$complete
   )
-}
-
-#' @title Evaluate DNF ion rules (with optional precursor range) on spectra
-#' @param clauses List of character vectors (one per conjunctive clause).
-#' @param prec_range Numeric `c(lo, hi)` or `NULL`.
-#' @param qd Query data list (`mz`, `precursor_mz`).
-#' @return Logical vector over spectra.
-#' @keywords internal
-#' @noRd
-rule_hits <- function(clauses, prec_range, qd, dalton, ppm) {
-  n <- length(qd$mz)
-  if (length(clauses) == 0L) {
-    return(logical(n))
-  }
-  toks <- unique(unlist(clauses, use.names = FALSE))
-  hits <- precompute_ion_hits(
-    unique_ions = toks,
-    all_mz = qd$mz,
-    precursor_mz = qd$precursor_mz,
-    valid_prec_and_spec = is.finite(qd$precursor_mz) & lengths(qd$mz) > 0L,
-    dalton = dalton,
-    ppm = ppm
-  )
-  out <- Reduce(
-    `|`,
-    lapply(clauses, function(cl) Reduce(`&`, hits[cl])),
-    logical(n)
-  )
-  out & precursor_range_mask(qd$precursor_mz, prec_range)
-}
-
-#' @title Logical mask of spectra whose precursor m/z lies in a closed range
-#' @keywords internal
-#' @noRd
-precursor_range_mask <- function(precursor_mz, prec_range) {
-  if (is.null(prec_range) || anyNA(prec_range)) {
-    return(rep(TRUE, length(precursor_mz)))
-  }
-  ok <- is.finite(precursor_mz)
-  ok & precursor_mz >= prec_range[[1L]] & precursor_mz <= prec_range[[2L]]
 }
 
 #' @title Learn the precursor m/z range of a class
@@ -248,14 +230,22 @@ clauses_expression <- function(clauses) {
 #'   lists and `complete` a named logical (exhaustive search completion).
 #' @keywords internal
 #' @noRd
-learn_conjunctions <- function(hits, labels, p, only_groups = NULL) {
-  cand_cols <- names(hits)
-  merged_mat <- matrix(
-    unlist(hits, use.names = FALSE),
-    nrow = length(labels),
-    ncol = length(cand_cols),
-    dimnames = list(labels, cand_cols)
-  )
+learn_conjunctions <- function(
+  hits,
+  labels,
+  p,
+  only_groups = NULL,
+  merged_mat = NULL
+) {
+  if (is.null(merged_mat)) {
+    cand_cols <- names(hits)
+    merged_mat <- matrix(
+      unlist(hits, use.names = FALSE),
+      nrow = length(labels),
+      ncol = length(cand_cols),
+      dimnames = list(labels, cand_cols)
+    )
+  }
   exhaustive <- identical(p$search, "exhaustive")
   ions_list <- extract_candidate_ions(
     merged_mat = merged_mat,
@@ -334,38 +324,67 @@ extend_rule_dnf <- function(s, clauses, cands, labels, hits, mask, p) {
       mask
   }
   is_pos <- !is.na(labels) & labels == s
+  n_pos <- sum(is_pos)
   n_total <- sum(!is.na(labels))
   cur <- rule_vec(clauses)
   cur_mcc <- round(
-    calc_mcc_vec(sum(cur & is_pos), sum(cur & !is_pos), sum(is_pos), n_total),
+    calc_mcc_vec(sum(cur & is_pos), sum(cur & !is_pos), n_pos, n_total),
     p$decimals
   )
+  masked_hits <- if (all(mask)) {
+    hits[cands]
+  } else {
+    lapply(hits[cands], `&`, mask)
+  }
+  complete <- TRUE
   while (length(clauses) < p$max_clauses) {
     found <- search_best_conjunction(
       s = s,
       cands = cands,
       labels = labels,
-      hits_lookup = lapply(hits[cands], `&`, mask),
+      hits_lookup = masked_hits,
       max_ions = p$ions_max,
       decimals = p$decimals,
       max_nodes = p$control$max_nodes,
       base_hits = cur
     )
-    # Single ions are always recorded, so `found` is never empty
-    mcc <- round(
-      calc_mcc_vec(found$tp, found$fp, sum(is_pos), n_total),
-      p$decimals
-    )
+    complete <- complete && isTRUE(found$complete)
+    if (length(found$ions) == 0L) {
+      break
+    }
+    mcc_raw <- calc_mcc_vec(found$tp, found$fp, n_pos, n_total)
+    mcc <- round(mcc_raw, p$decimals)
+    denom_prec <- found$tp + found$fp
+    prec <- numeric(length(denom_prec))
+    pos_prec <- denom_prec > 0
+    if (any(pos_prec)) {
+      prec[pos_prec] <- found$tp[pos_prec] / denom_prec[pos_prec]
+    }
     sizes <- lengths(found$ions)
-    k <- order(-mcc, sizes, -found$tp)[1L]
+    n_frags <- vapply(
+      found$ions,
+      function(x) sum(is_frag_ion(x)),
+      integer(1L)
+    )
+    canonical <- vapply(
+      found$ions,
+      canonical_ion_conjunction,
+      character(1L),
+      USE.NAMES = FALSE
+    )
+    k <- order(-mcc, sizes, -mcc_raw, -prec, -n_frags, canonical)[1L]
     if (mcc[k] <= cur_mcc) {
       break
     }
     clauses <- c(clauses, list(found$ions[[k]]))
-    cur <- rule_vec(clauses)
+    cur <- cur | Reduce(`&`, masked_hits[found$ions[[k]]])
     cur_mcc <- mcc[k]
   }
-  list(clauses = clauses, mcc = cur_mcc)
+  list(
+    clauses = absorb_dnf_clauses(clauses),
+    mcc = cur_mcc,
+    complete = complete
+  )
 }
 
 #' @title Learn one diagnostic rule per class
@@ -388,16 +407,30 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       background_label()
     )
     groups <- sort(groups, method = "radix")
+    cand_cols <- names(hits)
+    base_hit_mat <- matrix(
+      unlist(hits, use.names = FALSE),
+      nrow = length(labels),
+      ncol = length(cand_cols),
+      dimnames = list(labels, cand_cols)
+    )
     parts <- lapply(groups, function(s) {
       rng <- learn_precursor_range(
         precursor_mz,
-        labels == s,
+        !is.na(labels) & labels == s,
         p$dalton,
         p$ppm,
         p$control$precursor_margin
       )
       mask <- precursor_range_mask(precursor_mz, rng)
-      res <- learn_conjunctions(lapply(hits, `&`, mask), labels, p, s)
+      if (all(mask)) {
+        m_hits <- hits
+        m_mat <- base_hit_mat
+      } else {
+        m_hits <- lapply(hits, `&`, mask)
+        m_mat <- base_hit_mat & mask
+      }
+      res <- learn_conjunctions(m_hits, labels, p, s, merged_mat = m_mat)
       list(res = res, rng = rng)
     })
     tabs <- lapply(parts, function(x) x$res$table)
@@ -440,6 +473,8 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       tab$clauses[[i]] <- ext$clauses
       tab$mcc[[i]] <- ext$mcc
       tab$combined_ions[[i]] <- clauses_expression(ext$clauses)
+      tab$search_complete[[i]] <- isTRUE(tab$search_complete[[i]]) &&
+        isTRUE(ext$complete)
     }
     tab <- tab[order(-tab$mcc, seq_len(n)), , drop = FALSE]
   }
@@ -458,4 +493,187 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
   }
   rownames(tab) <- NULL
   tab
+}
+
+#' @title Emit a progress message when verbose is TRUE
+#' @keywords internal
+#' @noRd
+log_step <- function(verbose, ...) {
+  if (isTRUE(verbose)) {
+    message(...)
+  }
+}
+
+#' @title Discover m/z-binned fragment and neutral-loss candidate ions
+#' @description Label-free candidate discovery (0.1.0 algorithm): preprocess,
+#'   harmonize m/z across spectra, derive neutral losses, build feature
+#'   matrices and keep features present in `>= n_spec_min` spectra with summed
+#'   relative intensity `> zero_val`.
+#' @return Character vector of `_frag` / `_nl` tokens.
+#' @keywords internal
+#' @noRd
+discover_mz_ions <- function(
+  spectra_obj,
+  dalton,
+  ppm,
+  decimals,
+  intensity_min,
+  n_spec_min,
+  zero_val,
+  on_stage = NULL
+) {
+  if (length(spectra_obj) == 0L) {
+    return(character(0))
+  }
+  emit <- function(...) {
+    if (!is.null(on_stage)) {
+      on_stage(paste0(...))
+    }
+  }
+  emit(
+    "Preprocessing ",
+    length(spectra_obj),
+    " MS2 spectra (relative intensity >= ",
+    intensity_min,
+    "%)."
+  )
+  sp_1 <- preprocess_spectra(
+    spectra_obj,
+    dalton = dalton,
+    ppm = ppm,
+    intensity_min = intensity_min
+  )
+  emit(
+    "Harmonizing fragment and neutral-loss m/z values (tolerance ",
+    dalton,
+    " Da + ",
+    ppm,
+    " ppm)."
+  )
+  sp_w <- harmonize_mzs(sp_1, dalton = dalton, ppm = ppm)
+  sp_nl <- sp_1 |>
+    Spectra::neutralLoss(
+      Spectra::PrecursorMzParam(
+        filterPeaks = "abovePrecursor",
+        msLevel = ms2_level,
+        tolerance = dalton,
+        ppm = ppm
+      )
+    ) |>
+    Spectra::reduceSpectra(tolerance = dalton, ppm = ppm) |>
+    normalize_and_filter_spectra(intensity_min)
+  sp_w_nl <- harmonize_mzs(sp_nl, dalton = dalton, ppm = ppm)
+
+  frag_mat <- extract_feature_matrix(
+    sp_w,
+    suffix = "frag",
+    dalton = dalton,
+    ppm = ppm,
+    decimals = decimals,
+    n_spec_min = n_spec_min
+  )
+  nl_mat <- extract_feature_matrix(
+    sp_w_nl,
+    suffix = "nl",
+    dalton = dalton,
+    ppm = ppm,
+    decimals = decimals,
+    n_spec_min = n_spec_min
+  )
+  unique(c(
+    colnames(frag_mat)[colSums(frag_mat) > zero_val],
+    colnames(nl_mat)[colSums(nl_mat) > zero_val]
+  ))
+}
+
+#' @title Discover candidate ions with the configured feature mode
+#' @return `list(ions, formulas)`; `formulas` is `NULL` in `"mz"` mode.
+#' @keywords internal
+#' @noRd
+discover_candidates <- function(spectra_obj, p) {
+  if (identical(p$feature_mode, "formula")) {
+    d <- discover_formula_ions(
+      spectra_obj,
+      decimals = p$decimals,
+      intensity_min = p$intensity_min,
+      n_spec_min = p$n_spec_min,
+      zero_val = p$zero_val,
+      formula_ppm = p$control$formula_ppm,
+      formula_dalton = p$control$formula_dalton
+    )
+    log_step(
+      p$verbose,
+      "Formula-annotated ",
+      d$n_annotated,
+      " of ",
+      length(spectra_obj),
+      " spectra."
+    )
+    return(list(ions = d$ions, formulas = d$formulas))
+  }
+  list(
+    ions = discover_mz_ions(
+      spectra_obj,
+      dalton = p$dalton,
+      ppm = p$ppm,
+      decimals = p$decimals,
+      intensity_min = p$intensity_min,
+      n_spec_min = p$n_spec_min,
+      zero_val = p$zero_val,
+      on_stage = if (isTRUE(p$verbose)) message else NULL
+    ),
+    formulas = NULL
+  )
+}
+
+#' @title Concatenate library and background query data
+#' @keywords internal
+#' @noRd
+combine_query_data <- function(qd, bg) {
+  if (is.null(bg) || length(bg$mz) == 0L) {
+    return(qd)
+  }
+  list(
+    mz = c(qd$mz, bg$mz),
+    precursor_mz = c(qd$precursor_mz, bg$precursor_mz),
+    skeleton = c(qd$skeleton, rep(background_label(), length(bg$mz)))
+  )
+}
+
+#' @title Fit diagnostic rules on a library (and optional background)
+#' @description Runs candidate discovery on the library spectra, scores every
+#'   candidate on library plus background spectra, and learns one rule per
+#'   class.
+#' @return `list(rules, qd, formulas, hits)`; `rules` is the `learn_rules()`
+#'   table (empty when no candidates are found).
+#' @keywords internal
+#' @noRd
+fit_queries <- function(lib, bg, p) {
+  log_step(p$verbose, "Discovering candidate ions (", p$feature_mode, ").")
+  disc <- discover_candidates(lib, p)
+  qd <- combine_query_data(
+    prepare_query_data(lib, intensity_min = p$intensity_min),
+    bg
+  )
+  empty <- list(
+    rules = empty_rule_table(),
+    qd = qd,
+    formulas = disc$formulas,
+    hits = NULL
+  )
+  if (length(disc$ions) == 0L) {
+    return(empty)
+  }
+  hits <- precompute_ion_hits(
+    unique_ions = disc$ions,
+    all_mz = qd$mz,
+    precursor_mz = qd$precursor_mz,
+    valid_prec_and_spec = is.finite(qd$precursor_mz) & (lengths(qd$mz) > 0L),
+    dalton = p$dalton,
+    ppm = p$ppm
+  )
+  log_step(p$verbose, "Selecting candidate ions per skeleton.")
+  log_step(p$verbose, "Searching ion combinations.")
+  rules <- learn_rules(hits, qd$skeleton, qd$precursor_mz, p)
+  list(rules = rules, qd = qd, formulas = disc$formulas, hits = hits)
 }

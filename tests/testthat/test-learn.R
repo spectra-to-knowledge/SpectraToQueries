@@ -328,3 +328,121 @@ testthat::test_that("to_massql emits precursor ranges", {
     class = "stq_input_error"
   )
 })
+
+testthat::test_that("search_best_conjunction handles empty cands and ties", {
+  empty <- search_best_conjunction(
+    "A",
+    character(0),
+    c("A", "B"),
+    list(),
+    2L,
+    4L
+  )
+  testthat::expect_identical(empty$ions, list())
+  testthat::expect_true(empty$complete)
+
+  # Equal-MCC 2-ion conjunctions are all retained when ub == st$best at depth 2
+  labels <- c("A", "A", "B", "B", "B", "B")
+  hits <- list(
+    "10_nl" = c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE),
+    "20_frag" = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE),
+    "30_frag" = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE),
+    "40_frag" = c(TRUE, TRUE, FALSE, FALSE, TRUE, FALSE)
+  )
+  res <- search_best_conjunction("A", names(hits), labels, hits, 3L, 4L)
+  canon <- vapply(res$ions, canonical_ion_conjunction, character(1L))
+  testthat::expect_true("20_frag & 40_frag" %in% canon)
+  testthat::expect_true("20_frag & 10_nl" %in% canon)
+  testthat::expect_true("40_frag & 10_nl" %in% canon)
+})
+
+testthat::test_that("extend_rule_dnf tracks completeness and ties", {
+  labels <- c("A", "A", "A", "B", "B", "B")
+  hits <- list(
+    "10_frag" = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    "20_frag" = c(FALSE, FALSE, TRUE, FALSE, FALSE, FALSE),
+    "30_nl" = c(FALSE, FALSE, TRUE, FALSE, FALSE, FALSE),
+    "40_frag" = c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)
+  )
+  mask <- rep(TRUE, length(labels))
+  p <- learn_params(max_clauses = 2L, ions_max = 3L)
+  # Canonical tie-break picks "20_frag" over "30_nl" and "40_frag"
+  ext <- extend_rule_dnf(
+    "A",
+    list("10_frag"),
+    names(hits),
+    labels,
+    hits,
+    mask,
+    p
+  )
+  testthat::expect_identical(ext$clauses, list("10_frag", "20_frag"))
+  testthat::expect_true(ext$complete)
+  # Empty cands exits cleanly
+  no_cands <- extend_rule_dnf(
+    "A",
+    list("10_frag"),
+    character(0),
+    labels,
+    hits,
+    mask,
+    p
+  )
+  testthat::expect_identical(no_cands$clauses, list("10_frag"))
+  testthat::expect_true(no_cands$complete)
+  # Fragment tie-break when only 20_frag vs 30_nl improve MCC equally
+  ext_tie <- extend_rule_dnf(
+    "A",
+    list("10_frag"),
+    c("30_nl", "20_frag"),
+    labels,
+    hits,
+    mask,
+    p
+  )
+  testthat::expect_identical(ext_tie$clauses, list("10_frag", "20_frag"))
+  # Absorption drops superset clause
+  ext_abs <- extend_rule_dnf(
+    "A",
+    list(c("10_frag", "20_frag")),
+    "10_frag",
+    labels,
+    hits,
+    mask,
+    p
+  )
+  testthat::expect_identical(ext_abs$clauses, list("10_frag"))
+  # Completeness propagates FALSE when max_nodes stops search
+  set.seed(1L)
+  big_labels <- rep(c("A", "B"), each = 10L)
+  big_hits <- stats::setNames(
+    lapply(1:10, function(i) stats::runif(20L) < 0.6),
+    sprintf("%d_frag", 1:10)
+  )
+  p_cap <- learn_params(
+    max_clauses = 2L,
+    ions_max = 4L,
+    search = "exhaustive",
+    control = stq_control(list(max_nodes = 1L))
+  )
+  ext_cap <- extend_rule_dnf(
+    "A",
+    list("1_frag"),
+    names(big_hits),
+    big_labels,
+    big_hits,
+    rep(TRUE, 20L),
+    p_cap
+  )
+  testthat::expect_false(ext_cap$complete)
+  # NA labels handled in learn_rules(precursor_range = TRUE)
+  fx <- make_learn_fixture()
+  fx$labels[9L] <- NA_character_
+  r_na <- learn_rules(
+    fx$hits,
+    fx$labels,
+    fx$prec,
+    learn_params(precursor_range = TRUE, max_clauses = 2L)
+  )
+  testthat::expect_true(all(r_na$search_complete))
+})

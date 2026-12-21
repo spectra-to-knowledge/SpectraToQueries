@@ -147,7 +147,10 @@ at prevalence \code{control$prevalence}) to full reports.}
 \code{combined_ions}, \code{massql}. \code{"full"} adds the class size \code{n_pos}, the
 number of distinct structures \code{n_structures}, confusion counts over all
 scored spectra (\code{tp}, \code{fp}, \code{fn}, \code{tn}), \code{precision}, \code{recall}, and
-mode-specific columns.}
+mode-specific columns: \code{combined_formulas} (\code{feature_mode = "formula"}),
+\code{prec_lo} / \code{prec_hi} (\code{precursor_range = TRUE}), \code{bg_n} / \code{bg_fp} /
+\code{bg_fpr} / \code{fdr_at_prevalence} (\code{background} supplied), and
+\code{search_complete} (\code{search = "exhaustive"}).}
 
 \item{validate}{Logical; if \code{TRUE} (implies \code{report = "full"}), adds
 out-of-sample and significance estimates: grouped stratified
@@ -155,10 +158,14 @@ cross-validation (\code{cv_mcc}, \code{cv_mcc_sd}, \code{cv_precision}, \code{cv
 whole pipeline is refit on each training split, with folds assigned as
 for \code{cv_folds} and grouped as described for \code{cv_group}), a
 label-permutation null (\code{perm_p}, and Benjamini-Hochberg \code{perm_q} across
-classes; the whole selection is rerun per permutation), and bootstrap
-percentile intervals of the in-sample MCC of the selected rule
-(\code{mcc_ci_lo}, \code{mcc_ci_hi}; they do not account for selection). Default is
-\code{FALSE}.}
+classes; labels are permuted across all structure groups without
+restricting to equal-size groups, breaking majority-label ties
+alphabetically, and the whole selection is rerun per permutation), and
+bootstrap percentile intervals of the in-sample MCC
+of the selected rule (\code{mcc_ci_lo}, \code{mcc_ci_hi}; degenerate resamples with
+zero or all positives yield \code{NA} and are omitted from quantiles, and
+intervals do not account for selection). All reported MCC summaries are
+rounded to \code{decimals}. Default is \code{FALSE}.}
 
 \item{control}{Named list of advanced settings: \code{cv_folds} (default \code{5},
 used by \code{validate} when the \code{cv_folds} argument is \code{NULL}),

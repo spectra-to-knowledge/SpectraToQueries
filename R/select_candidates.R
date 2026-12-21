@@ -436,7 +436,7 @@ extract_candidate_ions <- function(
   nz_mat <- nz_mat[, keep_ions, drop = FALSE]
   col_counts <- col_counts[keep_ions]
 
-  keep_rows <- group_count_vec >= n_skel_min
+  keep_rows <- !is.na(group_count_vec) & group_count_vec >= n_skel_min
   nz_sub <- nz_mat[keep_rows, , drop = FALSE]
   groups_sub <- groups_vec[keep_rows]
   if (nrow(nz_sub) == 0L || ncol(nz_sub) == 0L) {

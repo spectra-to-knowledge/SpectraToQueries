@@ -45,3 +45,22 @@ calc_mcc_vec <- function(tp, fp, n_pos, total_spectra) {
   }
   out
 }
+
+#' @title Ratio with `NA` for zero denominators
+#' @keywords internal
+#' @noRd
+safe_ratio <- function(num, den) {
+  out <- rep(NA_real_, length(num))
+  ok <- den > 0
+  out[ok] <- num[ok] / den[ok]
+  out
+}
+
+#' @title Expected false discovery rate at a given class prevalence
+#' @description `FDR = FPR (1 - prev) / (FPR (1 - prev) + recall * prev)`.
+#' @keywords internal
+#' @noRd
+expected_fdr <- function(fpr, recall, prevalence) {
+  fp_rate <- fpr * (1 - prevalence)
+  safe_ratio(fp_rate, fp_rate + recall * prevalence)
+}

@@ -381,3 +381,25 @@ testthat::test_that("MS2PROD TOLERANCEMZ contains the internal match window", {
   testthat::expect_true(all(tols >= exact))
   testthat::expect_true(all(tols - exact < 1e-6))
 })
+
+testthat::test_that("to_massql validates precursor_range edge cases", {
+  testthat::expect_identical(
+    to_massql(character(0), precursor_range = c(1, 2)),
+    character(0)
+  )
+  testthat::expect_error(
+    to_massql(character(0), precursor_range = c(5, 1)),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql("100_frag", precursor_range = c(1, NA_real_)),
+    class = "stq_input_error"
+  )
+  testthat::expect_error(
+    to_massql(
+      c("100_frag", "200_frag"),
+      precursor_range = rbind(c(1, 2), c(NA_real_, 3))
+    ),
+    class = "stq_input_error"
+  )
+})

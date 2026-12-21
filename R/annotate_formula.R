@@ -1,30 +1,26 @@
-#' @title Monoisotopic element masses (Da) used for subformula annotation
-#' @keywords internal
-#' @noRd
-element_masses <- function() {
-  c(
-    C = 12.0,
-    H = 1.00782503207,
-    N = 14.0030740048,
-    O = 15.99491461956,
-    S = 31.97207100,
-    P = 30.97376163,
-    F = 18.99840322,
-    Cl = 34.96885268,
-    Br = 78.9183371,
-    I = 126.904473,
-    Si = 27.9769265325,
-    B = 11.0093054,
-    Na = 22.9897692809,
-    K = 38.96370668
-  )
-}
+element_masses_da <- c(
+  C = 12.0,
+  H = 1.00782503207,
+  N = 14.0030740048,
+  O = 15.99491461956,
+  S = 31.97207100,
+  P = 30.97376163,
+  F = 18.99840322,
+  Cl = 34.96885268,
+  Br = 78.9183371,
+  I = 126.904473,
+  Si = 27.9769265325,
+  B = 11.0093054,
+  Na = 22.9897692809,
+  K = 38.96370668
+)
+electron_mass_da <- 0.00054857990946
 
 #' @title Electron mass (Da)
 #' @keywords internal
 #' @noRd
 electron_mass <- function() {
-  0.00054857990946
+  electron_mass_da
 }
 
 #' @title Parse a molecular formula into element counts
@@ -44,7 +40,7 @@ parse_formula <- function(formula) {
   els <- sub("[0-9]+$", "", parts)
   n <- suppressWarnings(as.integer(sub("^[A-Za-z]+", "", parts)))
   n[is.na(n)] <- 1L
-  if (!all(els %in% names(element_masses()))) {
+  if (!all(els %in% names(element_masses_da))) {
     return(NULL)
   }
   counts <- tapply(n, factor(els, levels = unique(els)), sum)
@@ -66,7 +62,7 @@ formula_add <- function(a, b, sign = 1L) {
 #' @keywords internal
 #' @noRd
 formula_mass <- function(counts) {
-  sum(counts * element_masses()[names(counts)])
+  sum(counts * element_masses_da[names(counts)])
 }
 
 #' @title Extract the main-layer formula, charge and proton shift from InChI
@@ -80,6 +76,9 @@ parse_inchi_formula <- function(inchi) {
     return(NULL)
   }
   layers <- strsplit(sub("^InChI=1S?/", "", inchi), "/", fixed = TRUE)[[1L]]
+  if (length(layers) == 0L || !nzchar(layers[[1L]])) {
+    return(NULL)
+  }
   comps <- strsplit(layers[[1L]], ".", fixed = TRUE)[[1L]]
   # Drop stoichiometric multipliers such as "2C3H7O"
   comps <- sub("^[0-9]+", "", comps)
@@ -93,13 +92,15 @@ parse_inchi_formula <- function(inchi) {
     function(x) if (is.null(x) || is.na(x["C"])) 0L else x[["C"]],
     integer(1L)
   )
+  n_c[!ok] <- -1L
   main <- which.max(n_c)
   counts <- parsed[[main]]
   charge <- 0L
   q_layer <- layers[startsWith(layers, "q")]
   if (length(q_layer) == 1L) {
     q_vals <- strsplit(sub("^q", "", q_layer), ";", fixed = TRUE)[[1L]]
-    q_main <- suppressWarnings(as.integer(q_vals[min(main, length(q_vals))]))
+    q_tok <- if (main <= length(q_vals)) q_vals[[main]] else ""
+    q_main <- suppressWarnings(as.integer(q_tok))
     if (!is.na(q_main)) {
       charge <- q_main
     }
@@ -198,7 +199,7 @@ precursor_ion_formula <- function(
     if (abs(opt$charge) != 1L || any(opt$counts < 0L)) {
       next
     }
-    theo <- formula_mass(opt$counts) - opt$charge * electron_mass()
+    theo <- formula_mass(opt$counts) - opt$charge * electron_mass_da
     if (abs(theo - precursor_mz) <= precursor_mz * ppm / 1e6 + dalton) {
       opt$mz <- theo
       return(opt)
@@ -214,11 +215,15 @@ precursor_ion_formula <- function(
 #' @noRd
 enumerate_subformula_cores <- function(counts) {
   heavy <- counts[names(counts) != "H" & counts > 0L]
+  if (length(heavy) == 0L) {
+    return(list(cores = matrix(0L, nrow = 1L, ncol = 0L), masses = 0.0))
+  }
+  heavy <- heavy[sort(names(heavy), method = "radix")]
   grids <- lapply(heavy, function(n) 0:n)
   combos <- as.matrix(expand.grid(grids, KEEP.OUT.ATTRS = FALSE))
   storage.mode(combos) <- "integer"
   colnames(combos) <- names(heavy)
-  masses <- as.numeric(combos %*% element_masses()[names(heavy)])
+  masses <- as.numeric(combos %*% element_masses_da[names(heavy)])
   list(cores = combos, masses = masses)
 }
 
@@ -231,7 +236,13 @@ formula_rdbe <- function(cores, h) {
   }
   tetra <- get_col("C") + get_col("Si")
   tri <- get_col("N") + get_col("P") + get_col("B")
-  mono <- h + get_col("F") + get_col("Cl") + get_col("Br") + get_col("I")
+  mono <- h +
+    get_col("F") +
+    get_col("Cl") +
+    get_col("Br") +
+    get_col("I") +
+    get_col("Na") +
+    get_col("K")
   tetra - mono / 2 + tri / 2 + 1
 }
 
@@ -245,7 +256,13 @@ formula_rdbe <- function(cores, h) {
 #'   `loss_formula`, `loss_mass` (one row per annotated peak).
 #' @keywords internal
 #' @noRd
-annotate_peak_formulas <- function(peak_mz, ion, ppm = 10, dalton = 0.002) {
+annotate_peak_formulas <- function(
+  peak_mz,
+  ion,
+  ppm = 10,
+  dalton = 0.002,
+  enum = NULL
+) {
   empty <- data.frame(
     peak = integer(0),
     formula = character(0),
@@ -258,19 +275,28 @@ annotate_peak_formulas <- function(peak_mz, ion, ppm = 10, dalton = 0.002) {
   if (length(ok_peaks) == 0L) {
     return(empty)
   }
-  enum <- enumerate_subformula_cores(ion$counts)
+  if (is.null(enum)) {
+    enum <- enumerate_subformula_cores(ion$counts)
+  }
   h_max <- if (is.na(ion$counts["H"])) 0L else ion$counts[["H"]]
-  m_h <- element_masses()[["H"]]
-  e_shift <- -ion$charge * electron_mass()
+  m_h <- element_masses_da[["H"]]
+  e_shift <- -ion$charge * electron_mass_da
   prec_mass <- formula_mass(ion$counts)
   mz <- peak_mz[ok_peaks]
-  # Peaks x cores matrices of required hydrogen counts and mass errors
-  h <- round(outer(mz - e_shift, enum$masses, "-") / m_h)
-  theo <- sweep(h * m_h, 2L, enum$masses, "+") + e_shift
-  err <- abs(theo - mz)
-  rdbe <- outer(rep(0, length(mz)), formula_rdbe(enum$cores, 0L), "+") - h / 2
   tol <- mz * ppm / 1e6 + dalton
-  valid <- h >= 0 & h <= h_max & err <= tol & rdbe >= -0.5
+  keep_core <- enum$masses <= max(mz) - e_shift + max(tol)
+  if (!any(keep_core)) {
+    return(empty)
+  }
+  core_mat <- enum$cores[keep_core, , drop = FALSE]
+  core_masses <- enum$masses[keep_core]
+  # Peaks x cores matrices of required hydrogen counts and mass errors
+  h <- round(outer(mz - e_shift, core_masses, "-") / m_h)
+  theo <- sweep(h * m_h, 2L, core_masses, "+") + e_shift
+  err <- abs(theo - mz)
+  rdbe <- outer(rep(0, length(mz)), formula_rdbe(core_mat, 0L), "+") - h / 2
+  non_empty <- outer(rep(0L, length(mz)), rowSums(core_mat), "+") + h > 0L
+  valid <- non_empty & h >= 0 & h <= h_max & err <= tol & rdbe >= -0.5
   has_hit <- rowSums(valid) > 0L
   if (!any(has_hit)) {
     return(empty)
@@ -283,7 +309,7 @@ annotate_peak_formulas <- function(peak_mz, ion, ppm = 10, dalton = 0.002) {
   best <- max.col(-score[rows, , drop = FALSE], ties.method = "first")
   sel <- cbind(rows, best)
   frag_counts <- cbind(
-    enum$cores[best, , drop = FALSE],
+    core_mat[best, , drop = FALSE],
     H = as.integer(h[sel])
   )
   ion_counts <- ion$counts[colnames(frag_counts)]
@@ -296,7 +322,7 @@ annotate_peak_formulas <- function(peak_mz, ion, ppm = 10, dalton = 0.002) {
   frag_counts <- frag_counts[not_prec, , drop = FALSE]
   loss_counts <- loss_counts[not_prec, , drop = FALSE]
   frag_mass <- as.numeric(
-    frag_counts %*% element_masses()[colnames(frag_counts)]
+    frag_counts %*% element_masses_da[colnames(frag_counts)]
   )
   data.frame(
     peak = ok_peaks[rows[not_prec]],
@@ -328,18 +354,6 @@ format_formula_matrix <- function(counts) {
     out
   })
   do.call(paste0, parts)
-}
-
-#' @title Read an optional per-spectrum character variable from Spectra
-#' @keywords internal
-#' @noRd
-spectra_char_var <- function(spectra_obj, candidates) {
-  vars <- Spectra::spectraVariables(spectra_obj)
-  hit <- intersect(candidates, vars)
-  if (length(hit) == 0L) {
-    return(rep(NA_character_, length(spectra_obj)))
-  }
-  as.character(Spectra::spectraData(spectra_obj)[[hit[[1L]]]])
 }
 
 #' @title Derive precursor ion formulas for all spectra
@@ -390,8 +404,10 @@ discover_formula_ions <- function(
 ) {
   ions <- spectra_ion_formulas(spectra_obj, formula_ppm, formula_dalton)
   pks <- Spectra::peaksData(spectra_obj)
-  tok <- list()
+  tok <- vector("list", length(pks))
+  n_tok <- 0L
   n_annot <- 0L
+  enum_cache <- new.env(parent = emptyenv())
   for (i in seq_along(pks)) {
     ion <- ions[[i]]
     x <- pks[[i]]
@@ -406,25 +422,39 @@ discover_formula_ions <- function(
     if (max_int <= 0) {
       next
     }
-    rel <- 100 * x[, 2L] / max_int
+    rel <- relative_intensity_pct(x[, 2L], max_int)
     # The base peak always passes, so `keep` is never empty here
     keep <- fin & rel >= intensity_min & x[, 2L] > 0
+    cnt <- ion$counts[ion$counts > 0L & names(ion$counts) != "H"]
+    cnt_names <- sort(names(cnt), method = "radix")
+    cache_key <- paste(cnt_names, cnt[cnt_names], sep = "=", collapse = ";")
+    enum <- enum_cache[[cache_key]]
+    if (is.null(enum)) {
+      enum <- enumerate_subformula_cores(ion$counts)
+      enum_cache[[cache_key]] <- enum
+    }
     ann <- annotate_peak_formulas(
       x[keep, 1L],
       ion,
       ppm = formula_ppm,
-      dalton = formula_dalton
+      dalton = formula_dalton,
+      enum = enum
     )
     if (nrow(ann) == 0L) {
       next
     }
     n_annot <- n_annot + 1L
+    n_tok <- n_tok + 1L
     rel_k <- rel[keep][ann$peak]
-    frag_tok <- sprintf("%s_frag", fmt_num(round(ann$mz_theo, decimals)))
-    nl_tok <- sprintf("%s_nl", fmt_num(round(ann$loss_mass, decimals)))
-    tok[[length(tok) + 1L]] <- data.frame(
+    frag_r <- round(ann$mz_theo, decimals)
+    nl_r <- round(ann$loss_mass, decimals)
+    r_vals <- c(frag_r, nl_r)
+    df_i <- data.frame(
       spec = i,
-      token = c(frag_tok, nl_tok),
+      token = c(
+        sprintf("%s_frag", fmt_num(frag_r)),
+        sprintf("%s_nl", fmt_num(nl_r))
+      ),
       label = c(
         paste0("[", ann$formula, "]", if (ion$charge > 0L) "+" else "-"),
         paste0("-", ann$loss_formula)
@@ -432,17 +462,17 @@ discover_formula_ions <- function(
       rel = c(rel_k, rel_k),
       stringsAsFactors = FALSE
     )
+    tok[[n_tok]] <- df_i[is.finite(r_vals) & r_vals > 0, , drop = FALSE]
   }
   empty <- list(
     ions = character(0),
     formulas = stats::setNames(character(0), character(0)),
     n_annotated = n_annot
   )
-  if (length(tok) == 0L) {
+  if (n_tok == 0L) {
     return(empty)
   }
-  # Theoretical fragment m/z and losses (>= one H atom) round to > 0
-  tab <- do.call(rbind, tok)
+  tab <- do.call(rbind, tok[seq_len(n_tok)])
   per_spec <- unique(tab[, c("spec", "token")])
   n_spec <- table(per_spec$token)
   int_sum <- tapply(tab$rel, tab$token, sum)

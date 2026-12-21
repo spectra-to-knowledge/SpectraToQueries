@@ -2,13 +2,19 @@
 #' @param spectra Spectra object
 #' @param intensity_min Relative intensity threshold in `[0, 100]` (percent of
 #'   the spectrum's base peak).
-#' @description Extracts m/z, precursor m/z, and normalized skeleton labels once
-#'   as plain R vectors/lists so query precomputation avoids repeated S4
-#'   dispatch. When `intensity_min > 0`, keeps peaks with relative intensity
+#' @param include_skeleton Logical; if `TRUE` (default), extracts and normalizes
+#'   `SKELETON` labels. Pass `FALSE` for background spectra.
+#' @description Extracts m/z, precursor m/z, and optionally normalized
+#'   skeleton labels once as plain R vectors/lists so query precomputation
+#'   avoids repeated S4 dispatch. When `intensity_min > 0`, keeps peaks with
 #'   `>= intensity_min`, matching MassQL `INTENSITYPERCENT=`.
 #' @keywords internal
 #' @noRd
-prepare_query_data <- function(spectra, intensity_min = 0.0) {
+prepare_query_data <- function(
+  spectra,
+  intensity_min = 0.0,
+  include_skeleton = TRUE
+) {
   use_int_thresh <- is.finite(intensity_min) && intensity_min > 0
   pks <- Spectra::peaksData(spectra)
   clean_mz <- lapply(pks, function(x) {
@@ -30,11 +36,16 @@ prepare_query_data <- function(spectra, intensity_min = 0.0) {
     }
     mz_v[fin & (relative_intensity_pct(int_v, max_int) >= intensity_min)]
   })
-  list(
+  out <- list(
     mz = clean_mz,
-    precursor_mz = as.numeric(Spectra::precursorMz(spectra)),
-    skeleton = normalize_skeleton_labels(Spectra::spectraData(spectra)$SKELETON)
+    precursor_mz = as.numeric(Spectra::precursorMz(spectra))
   )
+  if (isTRUE(include_skeleton)) {
+    out$skeleton <- normalize_skeleton_labels(
+      Spectra::spectraData(spectra)$SKELETON
+    )
+  }
+  out
 }
 
 #' @title Parse fragment and neutral-loss ion tokens
@@ -235,4 +246,48 @@ precompute_ion_hits <- function(
   }
 
   hits
+}
+
+#' @title Logical mask of spectra whose precursor m/z lies in a closed range
+#' @keywords internal
+#' @noRd
+precursor_range_mask <- function(precursor_mz, prec_range) {
+  if (is.null(prec_range) || anyNA(prec_range)) {
+    return(rep(TRUE, length(precursor_mz)))
+  }
+  ok <- is.finite(precursor_mz)
+  ok & precursor_mz >= prec_range[[1L]] & precursor_mz <= prec_range[[2L]]
+}
+
+#' @title Evaluate DNF ion rules (with optional precursor range) on spectra
+#' @param clauses List of character vectors (one per conjunctive clause).
+#' @param prec_range Numeric `c(lo, hi)` or `NULL`.
+#' @param qd Query data list (`mz`, `precursor_mz`).
+#' @param hits Optional precomputed named list of ion hit vectors covering all
+#'   tokens in `clauses`.
+#' @return Logical vector over spectra.
+#' @keywords internal
+#' @noRd
+rule_hits <- function(clauses, prec_range, qd, dalton, ppm, hits = NULL) {
+  n <- length(qd$mz)
+  if (length(clauses) == 0L) {
+    return(logical(n))
+  }
+  toks <- unique(unlist(clauses, use.names = FALSE))
+  if (is.null(hits)) {
+    hits <- precompute_ion_hits(
+      unique_ions = toks,
+      all_mz = qd$mz,
+      precursor_mz = qd$precursor_mz,
+      valid_prec_and_spec = is.finite(qd$precursor_mz) & lengths(qd$mz) > 0L,
+      dalton = dalton,
+      ppm = ppm
+    )
+  }
+  out <- Reduce(
+    `|`,
+    lapply(clauses, function(cl) Reduce(`&`, hits[cl])),
+    logical(n)
+  )
+  out & precursor_range_mask(qd$precursor_mz, prec_range)
 }

@@ -749,26 +749,34 @@ testthat::test_that("load_input_spectra preserves valid precursorMz", {
   )
 })
 
-testthat::test_that("discover_skeleton_queries is pure and recovers truth", {
-  # Empty Spectra returns empty_query_table() without side effects
-  empty_res <- testthat::expect_no_message(
-    discover_skeleton_queries(
-      mia_spectra = Spectra::Spectra(),
-      dalton = 0.01,
-      decimals = 4L,
-      intensity_min = 0.0,
-      ions_max = 4L,
-      n_skel_min = 2L,
-      n_spec_min = 2L,
-      ppm = 0.0,
-      mcc_min = 0.0,
-      precision_min = 0.0,
-      recall_min = 0.0,
-      zero_val = 0.0,
-      mrmr_redundancy_weight = 0.3
-    )
+testthat::test_that("fit_queries recovers truth and is scale-invariant", {
+  p <- list(
+    dalton = 0.01,
+    ppm = 0.0,
+    decimals = 4L,
+    intensity_min = 0.0,
+    ions_max = 4L,
+    n_skel_min = 2L,
+    n_spec_min = 2L,
+    mcc_min = 0.0,
+    precision_min = 0.0,
+    recall_min = 0.0,
+    zero_val = 0.0,
+    mrmr_redundancy_weight = 0.3,
+    verbose = FALSE,
+    feature_mode = "mz",
+    search = "mrmr",
+    max_clauses = 1L,
+    precursor_range = FALSE,
+    report = "basic",
+    validate = FALSE,
+    has_background = FALSE,
+    control = stq_control()
   )
-  testthat::expect_identical(empty_res, empty_query_table())
+  empty_fit <- testthat::expect_no_message(
+    fit_queries(Spectra::Spectra(), NULL, p)
+  )
+  testthat::expect_identical(empty_fit$rules, empty_rule_table())
 
   # Planted truth: each class is uniquely separated by a 2-ion conjunction
   # (every single ion alone leaks into a distractor class, so single-ion
@@ -795,23 +803,10 @@ testthat::test_that("discover_skeleton_queries is pure and recovers truth", {
     ),
     precursorMz = c(300, 400, 500, 400, 500, 600, 300, 400, 500)
   )
-  sp_planted <- Spectra::Spectra(df_planted)
+  p$n_skel_min <- 3L
+  p$n_spec_min <- 3L
   res_planted <- testthat::expect_no_message(
-    discover_skeleton_queries(
-      mia_spectra = sp_planted,
-      dalton = 0.01,
-      decimals = 4L,
-      intensity_min = 0.0,
-      ions_max = 4L,
-      n_skel_min = 3L,
-      n_spec_min = 3L,
-      ppm = 0.0,
-      mcc_min = 0.0,
-      precision_min = 0.0,
-      recall_min = 0.0,
-      zero_val = 0.0,
-      mrmr_redundancy_weight = 0.3
-    )
+    fit_queries(Spectra::Spectra(df_planted), NULL, p)$rules
   )
   testthat::expect_equal(res_planted$mcc, c(1.0, 1.0, 1.0), tolerance = 1e-12)
   testthat::expect_setequal(res_planted$skeleton, c("A", "B", "C"))
@@ -831,21 +826,7 @@ testthat::test_that("discover_skeleton_queries is pure and recovers truth", {
   # Positive intensity rescaling invariance
   df_scaled <- df_planted
   df_scaled$intensity <- lapply(df_scaled$intensity, `*`, 1234.5)
-  res_scaled <- discover_skeleton_queries(
-    mia_spectra = Spectra::Spectra(df_scaled),
-    dalton = 0.01,
-    decimals = 4L,
-    intensity_min = 0.0,
-    ions_max = 4L,
-    n_skel_min = 3L,
-    n_spec_min = 3L,
-    ppm = 0.0,
-    mcc_min = 0.0,
-    precision_min = 0.0,
-    recall_min = 0.0,
-    zero_val = 0.0,
-    mrmr_redundancy_weight = 0.3
-  )
+  res_scaled <- fit_queries(Spectra::Spectra(df_scaled), NULL, p)$rules
   testthat::expect_identical(res_scaled, res_planted)
 })
 
@@ -1034,4 +1015,25 @@ testthat::test_that("cross-validation prevents group leakage and is exact", {
     mrmr_redundancy_weight = 0.3
   )
   testthat::expect_identical(res_skip, 0)
+
+  # Direct ungrouped compute_cv_mcc() delegates to cross_validate_rules()
+  res_ug_direct <- compute_cv_mcc(
+    mia_spectra = Spectra::Spectra(df_iso),
+    target_skeletons = c("A", "B"),
+    cv_folds = 3L,
+    cv_group = NULL,
+    dalton = 0.01,
+    decimals = 4L,
+    intensity_min = 0.0,
+    ions_max = 2L,
+    n_skel_min = 2L,
+    n_spec_min = 2L,
+    ppm = 0.0,
+    mcc_min = 0.0,
+    precision_min = 0.0,
+    recall_min = 0.0,
+    zero_val = 0.0,
+    mrmr_redundancy_weight = 0.3
+  )
+  testthat::expect_identical(res_ug_direct, res_ungrouped$cv_mcc)
 })

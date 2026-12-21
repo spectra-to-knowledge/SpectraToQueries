@@ -28,26 +28,27 @@ null model, or false-positive estimate on non-target compounds was available.
     formula, connectivity and hydrogen layers (stereo ignored), else SMILES.
   - Discovery, scoring and learning are refit on each training split. The
     threshold `n_skel_min` is scaled by `(k - 1) / k` (at least 2) so classes
-    near the threshold still learn a rule. The plain `cv_folds` path
-    (`compute_cv_mcc()`) applies the same scaling, so both paths return the same
-    `cv_mcc` for default rule options; with other options, `cv_folds` alone also
-    refits the configured pipeline.
+    near the threshold still learn a rule. Both `cv_folds` and `validate = TRUE`
+    share `cross_validate_rules()` (with `compute_cv_mcc()` delegating to it),
+    so both paths return identical `cv_mcc` values and support all rule options.
   - Background spectra are dealt to folds round-robin: cross-validation uses no
     random numbers.
   - `control$cv_grouping = "spectrum"` gives the optimistic replicate-level
     estimate for comparison.
 
 - **Permutation null** (`permutation_test_rules()`):
-  - Labels are permuted between structure groups of equal spectrum count. This
-    preserves class sizes and keeps replicates of one structure together.
+  - Labels are permuted across all structure groups without restricting to
+    equal-size groups (majority-label ties within a group are broken
+    alphabetically), keeping replicates of one structure together.
   - The full selection is rerun on the label-free hit vectors.
   - Discovery is not repeated, because it does not use labels.
   - `perm_p = (1 + #(null >= observed)) / (n_perm + 1)`, then Benjamini-Hochberg
     across classes.
 
 - **Bootstrap intervals** resample structure groups for the selected rule only.
-  They describe sampling noise of the in-sample MCC and do not account for
-  selection; the documentation says so.
+  Draws with zero or all positives record `NA` and are omitted from percentile
+  quantiles. They describe sampling noise of the in-sample MCC and do not
+  account for selection; the documentation says so.
 
 - **Random number isolation.** Permutation and bootstrap run under
   `with_seed()`, which restores the caller's `.Random.seed` (or its absence).

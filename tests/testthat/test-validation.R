@@ -159,14 +159,26 @@ testthat::test_that("plain cv_folds and validate agree on default rules", {
   )
 })
 
-testthat::test_that("group label permutation preserves sizes and coherence", {
-  set.seed(5L)
+testthat::test_that("group label permutation preserves group coherence", {
   labels <- c("A", "A", "B", "C", "C", "D")
   groups <- c(1L, 1L, 2L, 3L, 4L, 5L)
-  perm <- permute_group_labels(labels, groups)
-  testthat::expect_identical(sort(perm), sort(labels))
-  testthat::expect_identical(perm[[1L]], perm[[2L]])
-  testthat::expect_identical(perm[1:2], c("A", "A"))
+  moved <- FALSE
+  for (s in 1:20) {
+    set.seed(s)
+    perm <- permute_group_labels(labels, groups)
+    testthat::expect_identical(perm[[1L]], perm[[2L]])
+    testthat::expect_true(all(perm %in% c("A", "B", "C", "D")))
+    if (!identical(perm[1:2], c("A", "A"))) {
+      moved <- TRUE
+    }
+  }
+  testthat::expect_true(moved)
+  # Majority tie-break is deterministic (radix sort): "A" beats "B"
+  tie_labels <- c("B", "A", "C", "C")
+  tie_groups <- c(1L, 1L, 2L, 2L)
+  set.seed(1L)
+  tie_perm <- permute_group_labels(tie_labels, tie_groups)
+  testthat::expect_setequal(unique(tie_perm), c("A", "C"))
 })
 
 testthat::test_that("planted markers are significant and generalize", {
@@ -442,9 +454,10 @@ testthat::test_that("class_col, background inputs, and reserved labels", {
   sp <- Spectra::Spectra(make_two_class_df())
   testthat::expect_identical(as_spectra_input(sp), sp)
   bg_df <- make_two_class_df()
+  bg_df$precursorMz <- c(300, NA_real_, 320, Inf)
   bg_df$PRECURSOR_MZ <- as.character(rep(500, 4L))
   bg <- load_background_data(bg_df, intensity_min = 0)
-  testthat::expect_identical(bg$precursor_mz, rep(500, 4L))
+  testthat::expect_identical(bg$precursor_mz, c(300, 500, 320, 500))
   testthat::expect_identical(length(bg$mz), 4L)
   testthat::expect_identical(
     combine_query_data(list(mz = 1), NULL),
@@ -507,34 +520,87 @@ testthat::test_that("report helpers compute ratios and FDR", {
   )
 })
 
-testthat::test_that("discovery core reports stages and empty pools", {
-  sp <- Spectra::Spectra(make_planted_df())
-  args <- list(
-    mia_spectra = sp,
-    dalton = 0.01,
-    decimals = 4L,
-    intensity_min = 0.0,
-    ions_max = 2L,
-    n_skel_min = 5L,
-    n_spec_min = 2L,
-    ppm = 0.0,
-    mcc_min = 0.0,
-    precision_min = 0.0,
-    recall_min = 0.0,
-    zero_val = 0.0,
-    mrmr_redundancy_weight = 0.3
-  )
-  testthat::expect_message(
-    res <- do.call(
-      discover_skeleton_queries,
-      c(args, list(on_stage = message))
+testthat::test_that("validate checks control$cv_folds and empty CV", {
+  df_small <- make_two_class_df()
+  testthat::expect_error(
+    spectra_to_queries(
+      spectra = df_small,
+      export = NULL,
+      n_skel_min = 2L,
+      n_spec_min = 2L,
+      validate = TRUE,
+      control = list(cv_folds = 5L)
     ),
-    "Searching ion combinations."
+    class = "stq_input_error"
   )
-  testthat::expect_identical(sort(res$skeleton), c("A", "B", "C"))
-  none <- do.call(
-    discover_skeleton_queries,
-    utils::modifyList(args, list(n_skel_min = 50L))
+  p <- list(
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 4L,
+    intensity_min = 0,
+    ions_max = 3L,
+    n_skel_min = 2L,
+    n_spec_min = 2L,
+    mcc_min = 0,
+    precision_min = 0,
+    recall_min = 0,
+    zero_val = 0,
+    mrmr_redundancy_weight = 0.3,
+    verbose = FALSE,
+    feature_mode = "mz",
+    search = "mrmr",
+    max_clauses = 1L,
+    precursor_range = FALSE,
+    report = "full",
+    validate = TRUE,
+    has_background = FALSE,
+    control = stq_control(list(cv_folds = 2L, n_boot = 5L))
   )
-  testthat::expect_identical(none, empty_query_table())
+  empty_fit <- list(
+    rules = empty_rule_table(),
+    qd = list(mz = list(), precursor_mz = numeric(0), skeleton = character(0))
+  )
+  cv_empty <- cross_validate_rules(Spectra::Spectra(), NULL, empty_fit, p, NULL)
+  testthat::expect_identical(nrow(cv_empty), 0L)
+  testthat::expect_identical(
+    colnames(cv_empty),
+    c("skeleton", "cv_mcc", "cv_mcc_sd", "cv_precision", "cv_recall")
+  )
+  # Bootstrap records NA on 0-positive/all-positive draws and returns NA CI
+  # when all draws are degenerate
+  deg_fit <- list(
+    rules = data.frame(
+      skeleton = "A",
+      mcc = 0,
+      combined_ions = "100_frag",
+      massql = "",
+      prec_lo = NA_real_,
+      prec_hi = NA_real_,
+      stringsAsFactors = FALSE
+    ),
+    qd = list(
+      mz = list(c(100), c(100)),
+      precursor_mz = c(300, 300),
+      skeleton = c("A", "A")
+    ),
+    hits = list("100_frag" = c(TRUE, TRUE))
+  )
+  deg_fit$rules$clauses <- list("100_frag")
+  boot_deg <- with_seed(1L, bootstrap_rules(deg_fit, p, c(1L, 2L)))
+  testthat::expect_true(is.na(boot_deg$mcc_ci_lo))
+  testthat::expect_true(is.na(boot_deg$mcc_ci_hi))
+  # Non-degenerate bootstrap using precomputed hits
+  mixed_fit <- list(
+    rules = deg_fit$rules,
+    qd = list(
+      mz = list(c(100), c(200), c(100), c(200)),
+      precursor_mz = rep(300, 4L),
+      skeleton = c("A", "B", "A", "B")
+    ),
+    hits = list("100_frag" = c(TRUE, FALSE, TRUE, FALSE))
+  )
+  p$control$n_boot <- 20L
+  boot_mix <- with_seed(3L, bootstrap_rules(mixed_fit, p, 1:4))
+  testthat::expect_identical(boot_mix$mcc_ci_lo, 1)
+  testthat::expect_identical(boot_mix$mcc_ci_hi, 1)
 })

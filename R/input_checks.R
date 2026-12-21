@@ -28,6 +28,16 @@ relative_intensity_pct <- function(int_v, max_int) {
   }
 }
 
+#' @title Check whether x is a valid spectra input source
+#' @keywords internal
+#' @noRd
+is_spectra_source <- function(x) {
+  is.null(x) ||
+    is.data.frame(x) ||
+    inherits(x, "Spectra") ||
+    is_non_empty_string(x)
+}
+
 #' @title Check whether x is a single non-empty, non-NA character string
 #' @keywords internal
 #' @noRd
@@ -111,11 +121,7 @@ validate_stq_inputs <- function(
   cv_folds = NULL,
   cv_group = NULL
 ) {
-  valid_spectra <- is.null(spectra) ||
-    is.data.frame(spectra) ||
-    inherits(spectra, "Spectra") ||
-    is_non_empty_string(spectra)
-  if (!valid_spectra) {
+  if (!is_spectra_source(spectra)) {
     abort_input(
       paste(
         "`spectra` must be NULL, a non-empty string,",
@@ -137,9 +143,7 @@ validate_stq_inputs <- function(
   check_num(mcc_min, "mcc_min", lower = -1, upper = 1)
   check_num(zero_val, "zero_val")
   check_num(mrmr_redundancy_weight, "mrmr_redundancy_weight", lower = 0)
-  if (!is.logical(verbose) || length(verbose) != 1L || is.na(verbose)) {
-    abort_input("`verbose` must be a single non-NA logical value.")
-  }
+  check_flag(verbose, "verbose")
   if (!is.null(cv_folds)) {
     check_num(cv_folds, "cv_folds", lower = 2, whole = TRUE)
   }
@@ -219,11 +223,7 @@ validate_stq_extensions <- function(
   check_num(max_clauses, "max_clauses", lower = 1, whole = TRUE)
   check_flag(precursor_range, "precursor_range")
   check_flag(validate, "validate")
-  valid_bg <- is.null(background) ||
-    is.data.frame(background) ||
-    inherits(background, "Spectra") ||
-    is_non_empty_string(background)
-  if (!valid_bg) {
+  if (!is_spectra_source(background)) {
     abort_input(paste(
       "`background` must be NULL, a file path, a data.frame,",
       "or a Spectra object."

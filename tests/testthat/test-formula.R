@@ -292,3 +292,38 @@ testthat::test_that("negative-mode discovery labels anions", {
   d <- discover_formula_ions(Spectra::Spectra(df), 4L, 0, 2L, 0, 10, 0.002)
   testthat::expect_true("[HO]-" %in% d$formulas)
 })
+
+testthat::test_that("formula edge cases: Na/K RDBE, H-only, InChI, empty", {
+  # Na and K act as monovalent in RDBE
+  cores_alk <- cbind(C = 2L, Na = 1L, K = 1L)
+  testthat::expect_equal(unname(formula_rdbe(cores_alk, 2L)), 2 - 4 / 2 + 1)
+  # H-only ion enumeration and annotation
+  h_enum <- enumerate_subformula_cores(c(H = 3L))
+  testthat::expect_identical(dim(h_enum$cores), c(1L, 0L))
+  testthat::expect_identical(h_enum$masses, 0.0)
+  h_ion <- list(counts = c(H = 3L), charge = 1L)
+  h_mz <- formula_mass(c(H = 1L)) - electron_mass()
+  ann_h <- annotate_peak_formulas(h_mz, h_ion)
+  testthat::expect_identical(ann_h$formula, "H")
+  testthat::expect_identical(ann_h$loss_formula, "H2")
+  # Empty formula is never assigned in negative mode near electron mass
+  neg_ion <- list(counts = c(C = 1L, H = 2L, O = 1L), charge = -1L)
+  testthat::expect_identical(
+    nrow(annotate_peak_formulas(electron_mass(), neg_ion)),
+    0L
+  )
+  # Empty when all core masses exceed max(mz) - e_shift + max(tol)
+  tiny_ion <- list(counts = c(C = 1L, O = 1L), charge = -1L)
+  testthat::expect_identical(
+    nrow(annotate_peak_formulas(1e-4, tiny_ion, ppm = 0, dalton = 0)),
+    0L
+  )
+  # parse_inchi_formula edge cases
+  testthat::expect_null(parse_inchi_formula("InChI=1S/"))
+  testthat::expect_null(parse_inchi_formula("InChI=1S//c1"))
+  mixed <- parse_inchi_formula("InChI=1S/Xx.C2H6/h;1H")
+  testthat::expect_identical(mixed$counts, c(C = 2L, H = 6L))
+  short_q <- parse_inchi_formula("InChI=1S/C.C4H10/q+1")
+  testthat::expect_identical(short_q$counts, c(C = 4L, H = 10L))
+  testthat::expect_identical(short_q$charge, 0L)
+})

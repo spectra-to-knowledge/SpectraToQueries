@@ -14,6 +14,7 @@ Requires `pip install massql`.
 """
 
 import argparse
+import contextlib
 import csv
 import os
 import sys
@@ -29,7 +30,7 @@ def renumber_mgf(src, dst):
             if s.upper().startswith("SCANS="):
                 continue
             fout.write(line)
-            if s == "BEGIN IONS":
+            if s.upper() == "BEGIN IONS":
                 n += 1
                 fout.write(f"SCANS={n}\n")
     return n
@@ -66,14 +67,17 @@ def main(argv=None):
         out = []
         n_bad = 0
         for r in rows:
-            expected = int(r["tp"]) + int(r["fp"])
+            bg_fp = int(r["bg_fp"]) if r.get("bg_fp") not in (None, "") else 0
+            expected = int(r["tp"]) + int(r["fp"]) - bg_fp
             got = len(run_query(msql_engine, r["massql"], mgf))
             ok = got == expected
             n_bad += not ok
             out.append((r["skeleton"], expected, got, "OK" if ok else "MISMATCH"))
-    w = csv.writer(open(args.out, "w") if args.out else sys.stdout, delimiter="\t")
-    w.writerow(["skeleton", "expected_hits", "massql_hits", "status"])
-    w.writerows(out)
+    cm = open(args.out, "w", newline="") if args.out else contextlib.nullcontext(sys.stdout)
+    with cm as out_fh:
+        w = csv.writer(out_fh, delimiter="\t")
+        w.writerow(["skeleton", "expected_hits", "massql_hits", "status"])
+        w.writerows(out)
     print(f"{len(out) - n_bad}/{len(out)} queries reproduce internal hit counts.",
           file=sys.stderr)
     return 1 if n_bad else 0

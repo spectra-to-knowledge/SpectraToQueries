@@ -11,6 +11,45 @@ empty_query_table <- function() {
   )
 }
 
+#' @title Empty learned-rule table
+#' @keywords internal
+#' @noRd
+empty_rule_table <- function() {
+  tab <- empty_query_table()
+  tab$clauses <- list()
+  tab$prec_lo <- numeric(0)
+  tab$prec_hi <- numeric(0)
+  tab$search_complete <- logical(0)
+  tab
+}
+
+#' @title Read an optional per-spectrum character variable from Spectra
+#' @keywords internal
+#' @noRd
+spectra_char_var <- function(spectra_obj, candidates) {
+  vars <- Spectra::spectraVariables(spectra_obj)
+  hit <- intersect(candidates, vars)
+  if (length(hit) == 0L) {
+    return(rep(NA_character_, length(spectra_obj)))
+  }
+  as.character(Spectra::spectraData(spectra_obj)[[hit[[1L]]]])
+}
+
+#' @title Fill non-finite precursorMz values from PRECURSOR_MZ metadata
+#' @keywords internal
+#' @noRd
+coalesce_precursor_mz <- function(sp) {
+  if ("PRECURSOR_MZ" %in% Spectra::spectraVariables(sp)) {
+    prec <- as.numeric(Spectra::precursorMz(sp))
+    missing_prec <- !is.finite(prec)
+    if (any(missing_prec)) {
+      prec[missing_prec] <- as.numeric(sp$PRECURSOR_MZ[missing_prec])
+      sp$precursorMz <- prec
+    }
+  }
+  sp
+}
+
 #' @title Create directory
 #'
 #' @description Ensures the directory at `path` exists, creating it recursively
@@ -105,15 +144,7 @@ load_input_spectra <- function(
       abort_input("`spectra` must contain a `SKELETON` metadata variable.")
     }
   }
-  if ("PRECURSOR_MZ" %in% vars) {
-    prec <- as.numeric(Spectra::precursorMz(mia_spectra))
-    missing_prec <- !is.finite(prec)
-    if (any(missing_prec)) {
-      prec[missing_prec] <- as.numeric(mia_spectra$PRECURSOR_MZ[missing_prec])
-      mia_spectra$precursorMz <- prec
-    }
-  }
-  mia_spectra
+  coalesce_precursor_mz(mia_spectra)
 }
 
 #' @title Read spectra from a Spectra object, data.frame, or MGF path
@@ -142,117 +173,13 @@ as_spectra_input <- function(x) {
 #' @keywords internal
 #' @noRd
 load_background_data <- function(background, intensity_min) {
-  bg <- as_spectra_input(background)
-  if ("PRECURSOR_MZ" %in% Spectra::spectraVariables(bg)) {
-    bg$precursorMz <- as.numeric(bg$PRECURSOR_MZ)
-  }
+  bg <- coalesce_precursor_mz(as_spectra_input(background))
   bg <- Spectra::filterMsLevel(bg, 2L)
-  qd <- prepare_query_data(bg, intensity_min = intensity_min)
-  list(mz = qd$mz, precursor_mz = qd$precursor_mz)
-}
-
-#' @title Assemble the output table from fitted rules
-#' @description Returns the basic four columns, or with `p$report == "full"`
-#'   the confusion counts on all scored spectra, precision, recall and the
-#'   columns of the enabled options, plus validation columns when supplied.
-#' @keywords internal
-#' @noRd
-format_report <- function(fit, p, validation = NULL) {
-  rules <- if (is.null(fit)) empty_rule_table() else fit$rules
-  basic <- rules[, c("skeleton", "mcc", "combined_ions", "massql")]
-  if (!identical(p$report, "full")) {
-    return(basic)
-  }
-  n <- nrow(rules)
-  out <- basic
-  if (identical(p$feature_mode, "formula")) {
-    out$combined_formulas <- if (n > 0L) {
-      expression_formulas(rules$combined_ions, fit$formulas)
-    } else {
-      character(0)
-    }
-  }
-  counts <- matrix(0, nrow = n, ncol = 5L)
-  bg_counts <- matrix(0, nrow = n, ncol = 2L)
-  if (n > 0L) {
-    labels <- fit$qd$skeleton
-    is_bg <- labels == background_label()
-    for (i in seq_len(n)) {
-      h <- rule_hits(
-        rules$clauses[[i]],
-        c(rules$prec_lo[[i]], rules$prec_hi[[i]]),
-        fit$qd,
-        p$dalton,
-        p$ppm
-      )
-      pos <- labels == rules$skeleton[[i]]
-      tp <- sum(h & pos)
-      fp <- sum(h & !pos)
-      n_pos <- sum(pos)
-      counts[i, ] <- c(n_pos, tp, fp, n_pos - tp, sum(!h & !pos))
-      bg_counts[i, ] <- c(sum(is_bg), sum(h & is_bg))
-    }
-  }
-  out$n_pos <- as.integer(counts[, 1L])
-  out$n_structures <- if (n > 0L) {
-    lib_n <- length(fit$groups)
-    vapply(
-      rules$skeleton,
-      function(s) {
-        length(unique(fit$groups[fit$qd$skeleton[seq_len(lib_n)] == s]))
-      },
-      integer(1L),
-      USE.NAMES = FALSE
-    )
-  } else {
-    integer(0)
-  }
-  out$tp <- as.integer(counts[, 2L])
-  out$fp <- as.integer(counts[, 3L])
-  out$fn <- as.integer(counts[, 4L])
-  out$tn <- as.integer(counts[, 5L])
-  out$precision <- safe_ratio(out$tp, out$tp + out$fp)
-  out$recall <- safe_ratio(out$tp, out$n_pos)
-  if (isTRUE(p$precursor_range)) {
-    out$prec_lo <- rules$prec_lo
-    out$prec_hi <- rules$prec_hi
-  }
-  if (isTRUE(p$has_background)) {
-    out$bg_n <- as.integer(bg_counts[, 1L])
-    out$bg_fp <- as.integer(bg_counts[, 2L])
-    out$bg_fpr <- safe_ratio(out$bg_fp, out$bg_n)
-    out$fdr_at_prevalence <- expected_fdr(
-      out$bg_fpr,
-      out$recall,
-      p$control$prevalence
-    )
-  }
-  if (identical(p$search, "exhaustive")) {
-    out$search_complete <- as.logical(rules$search_complete)
-  }
-  if (isTRUE(p$validate)) {
-    out <- cbind(out, validation_columns(validation, out$skeleton))
-  }
-  out
-}
-
-#' @title Ratio with `NA` for zero denominators
-#' @keywords internal
-#' @noRd
-safe_ratio <- function(num, den) {
-  out <- rep(NA_real_, length(num))
-  ok <- den > 0
-  out[ok] <- num[ok] / den[ok]
-  out
-}
-
-#' @title Expected false discovery rate at a given class prevalence
-#' @description `FDR = FPR (1 - prev) / (FPR (1 - prev) + recall * prev)`.
-#' @keywords internal
-#' @noRd
-expected_fdr <- function(fpr, recall, prevalence) {
-  fp_rate <- fpr * (1 - prevalence)
-  safe_ratio(fp_rate, fp_rate + recall * prevalence)
+  prepare_query_data(
+    bg,
+    intensity_min = intensity_min,
+    include_skeleton = FALSE
+  )
 }
 
 #' Convert Spectra object to portable data.frame

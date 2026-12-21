@@ -32,8 +32,13 @@ score.
 - **R (>= 4.5.0)** with `MsBackendMgf` and `Spectra`.
 - **MS2 spectra with class metadata**: an `.mgf` file, a `Spectra` object, or a
   compatible `data.frame` containing MS2 scans, `precursorMz` values, and a
-  `SKELETON` metadata column (lowercase `skeleton` is accepted as a fallback).
-  Skeleton classes with fewer than `n_skel_min` MS2 spectra are skipped.
+  class column (`SKELETON` by default, configurable via `class_col`; lowercase
+  `skeleton` is accepted as a fallback). Skeleton classes with fewer than
+  `n_skel_min` MS2 spectra are skipped.
+- Optional metadata for validation and formula annotation: `INCHIKEY`, `INCHI`,
+  or `SMILES` (used for structure-level cross-validation grouping when
+  `cv_group` is `NULL`), plus `FORMULA`/`INCHI` and `ADDUCT` for
+  `feature_mode = "formula"`.
 
 ## Installation
 
@@ -98,7 +103,16 @@ SpectraToQueries::spectra_to_queries(
   mrmr_redundancy_weight = 0.3,
   verbose = FALSE,
   cv_folds = NULL,
-  cv_group = NULL
+  cv_group = NULL,
+  class_col = "SKELETON",
+  feature_mode = c("mz", "formula"),
+  search = c("mrmr", "exhaustive"),
+  max_clauses = 1L,
+  precursor_range = FALSE,
+  background = NULL,
+  report = c("basic", "full"),
+  validate = FALSE,
+  control = list()
 )
 ```
 
@@ -116,6 +130,15 @@ qualifying skeleton class:
 - `massql`: executable
   [MassQL](https://mwang87.github.io/MassQueryLanguage_Documentation/) query
   (`QUERY scaninfo(MS2DATA) WHERE ...`).
+
+With `report = "full"` (or `validate = TRUE`), the output adds `n_pos`,
+`n_structures`, `tp`, `fp`, `fn`, `tn`, `precision`, and `recall`, plus
+option-specific columns: `combined_formulas` (`feature_mode = "formula"`),
+`prec_lo` / `prec_hi` (`precursor_range = TRUE`), `bg_n` / `bg_fp` / `bg_fpr` /
+`fdr_at_prevalence` (`background` supplied), `search_complete`
+(`search = "exhaustive"`), and validation metrics `cv_mcc`, `cv_mcc_sd`,
+`cv_precision`, `cv_recall`, `perm_p`, `perm_q`, `mcc_ci_lo`, and `mcc_ci_hi`
+(`validate = TRUE`).
 
 Ion expressions, including disjunctions, can be converted directly with
 `to_massql()`:

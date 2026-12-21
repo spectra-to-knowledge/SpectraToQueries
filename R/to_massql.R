@@ -421,6 +421,7 @@ to_massql <- function(
   }
 
   if (length(query) == 0L) {
+    format_precursor_clauses(precursor_range, 0L)
     return(if (is.null(query_sep)) list() else character(0))
   }
   if (is.list(query)) {
@@ -499,8 +500,11 @@ format_precursor_clauses <- function(precursor_range, n) {
       "or a two-column numeric matrix with one row per query."
     ))
   }
-  if (nrow(rng) == 1L) {
-    rng <- rng[rep(1L, n), , drop = FALSE]
+  half_na <- xor(is.na(rng[, 1L]), is.na(rng[, 2L]))
+  if (any(half_na)) {
+    abort_input(
+      "`precursor_range` rows must have both bounds set or both NA."
+    )
   }
   set <- stats::complete.cases(rng)
   finite <- is.finite(rng[, 1L]) & is.finite(rng[, 2L])
@@ -510,6 +514,10 @@ format_precursor_clauses <- function(precursor_range, n) {
     abort_input(
       "`precursor_range` values must be finite with 0 <= lo <= hi."
     )
+  }
+  if (nrow(rng) == 1L) {
+    rng <- rng[rep(1L, n), , drop = FALSE]
+    set <- rep(set, n)
   }
   for (i in which(set)) {
     out[[i]] <- sprintf(
