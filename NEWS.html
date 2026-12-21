@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -44,10 +44,10 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -208,10 +208,12 @@ ul.task-list li input[type="checkbox"] {
   <li><a href="#spectratoqueries-development-version" id="toc-spectratoqueries-development-version" class="nav-link active" data-scroll-target="#spectratoqueries-development-version">SpectraToQueries (development version)</a>
   <ul class="collapse">
   <li><a href="#validation" id="toc-validation" class="nav-link" data-scroll-target="#validation">Validation</a></li>
+  <li><a href="#bug-fixes-hardening" id="toc-bug-fixes-hardening" class="nav-link" data-scroll-target="#bug-fixes-hardening">Bug fixes &amp; hardening</a></li>
   <li><a href="#new-features" id="toc-new-features" class="nav-link" data-scroll-target="#new-features">New features</a></li>
   </ul></li>
   <li><a href="#spectratoqueries-0.1.0" id="toc-spectratoqueries-0.1.0" class="nav-link" data-scroll-target="#spectratoqueries-0.1.0">SpectraToQueries 0.1.0</a>
   <ul class="collapse">
+  <li><a href="#bug-fixes-hardening-1" id="toc-bug-fixes-hardening-1" class="nav-link" data-scroll-target="#bug-fixes-hardening-1">Bug fixes &amp; hardening</a></li>
   <li><a href="#new-features-1" id="toc-new-features-1" class="nav-link" data-scroll-target="#new-features-1">New features</a></li>
   <li><a href="#breaking-changes" id="toc-breaking-changes" class="nav-link" data-scroll-target="#breaking-changes">Breaking changes</a></li>
   <li><a href="#bug-fixes" id="toc-bug-fixes" class="nav-link" data-scroll-target="#bug-fixes">Bug fixes</a></li>
@@ -247,12 +249,26 @@ ul.task-list li input[type="checkbox"] {
 <li><p><code>spectra_to_queries(validate = TRUE)</code> estimates how queries perform on structures absent from the library and whether they beat chance:</p>
 <ul>
 <li>the same cross-validation, refitting the whole configured pipeline on each training split; without <code>cv_group</code>, all spectra of one structure (InChIKey first block, else InChI main layers, else SMILES) stay in the same fold (<code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>);</li>
-<li>a label-permutation null rerunning the full selection, with labels permuted between structures of equal spectrum count (<code>perm_p</code>, and Benjamini-Hochberg <code>perm_q</code> across classes);</li>
-<li>group bootstrap percentile intervals of the in-sample MCC of the selected rule (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>).</li>
+<li>a label-permutation null rerunning the full selection, with labels permuted across all structure groups (majority-label ties broken alphabetically) (<code>perm_p</code>, and Benjamini-Hochberg <code>perm_q</code> across classes);</li>
+<li>group bootstrap percentile intervals of the in-sample MCC of the selected rule (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>; degenerate resamples with zero or all positives yield <code>NA</code> and are omitted from quantiles).</li>
 </ul>
 <p>Cross-validation uses no random numbers; permutation and bootstrap use <code>control$seed</code> and restore the caller’s random number stream.</p></li>
-<li><p><code>report = "full"</code> adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code>.</p></li>
+<li><p><code>report = "full"</code> adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code> (plus mode-specific columns <code>combined_formulas</code>, <code>prec_lo</code> / <code>prec_hi</code>, <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>fdr_at_prevalence</code>, and <code>search_complete</code>).</p></li>
 <li><p>On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean cross-validated MCC of about 0.17; several classes have only two or three distinct structures. See the vignette and <code>data/interim/validation.tsv</code>.</p></li>
+</ul>
+</section>
+<section id="bug-fixes-hardening" class="level2">
+<h2 class="anchored" data-anchor-id="bug-fixes-hardening">Bug fixes &amp; hardening</h2>
+<ul>
+<li>Fixed <code>search_best_conjunction()</code> to guard empty candidate lists and retain shortest-length ties when the admissible upper bound equals the current best rounded MCC.</li>
+<li>Fixed <code>extend_rule_dnf()</code> to propagate <code>search_complete</code>, hoist range-masked hit vectors, apply Boolean absorption, and use the full deterministic tie-breaking order.</li>
+<li>Fixed <code>learn_rules()</code> to ignore <code>NA</code> labels when computing precursor ranges, propagate DNF completeness, and avoid repeated per-class masking.</li>
+<li>Fixed <code>permute_group_labels()</code> to permute freely across structure groups (breaking majority ties alphabetically) instead of freezing unique-size groups, and updated <code>bootstrap_rules()</code> to drop degenerate 0-positive and all-positive draws as <code>NA</code> rather than <code>0</code>.</li>
+<li>Fixed <code>check_cv_settings()</code> to validate <code>control$cv_folds</code> when <code>validate = TRUE</code>, and unified <code>compute_cv_mcc()</code> onto <code>cross_validate_rules()</code>.</li>
+<li>Fixed formula annotation edge cases: <code>Na</code>/<code>K</code> monovalent RDBE terms, empty-InChI and short <code>/q</code> layer guards, H-only subformula enumeration, excluding empty subformulas in negative mode, precursor-mass pruning before <code>outer()</code>, and dropping non-positive rounded tokens.</li>
+<li>Fixed <code>load_background_data()</code> to preserve finite <code>precursorMz</code> values via <code>coalesce_precursor_mz()</code> and skip <code>$SKELETON</code> extraction, and fixed <code>to_massql()</code> to validate <code>precursor_range</code> for empty queries and reject half-<code>NA</code> rows.</li>
+<li>Fixed <code>tools/massql_parity.py</code> to close output handles, match <code>BEGIN IONS</code> case-insensitively, and subtract <code>bg_fp</code> when present.</li>
+<li>Broke all 6 cross-file module cycles into an acyclic 6-layer DAG matching <code>DESCRIPTION</code> <code>Collate</code> order and removed the duplicate <code>discover_skeleton_queries()</code> pipeline.</li>
 </ul>
 </section>
 <section id="new-features" class="level2">
@@ -271,6 +287,20 @@ ul.task-list li input[type="checkbox"] {
 </section>
 <section id="spectratoqueries-0.1.0" class="level1">
 <h1>SpectraToQueries 0.1.0</h1>
+<section id="bug-fixes-hardening-1" class="level2">
+<h2 class="anchored" data-anchor-id="bug-fixes-hardening-1">Bug fixes &amp; hardening</h2>
+<ul>
+<li>Fixed <code>search_best_conjunction()</code> to guard empty candidate lists and retain shortest-length ties when the admissible upper bound equals the current best rounded MCC.</li>
+<li>Fixed <code>extend_rule_dnf()</code> to propagate <code>search_complete</code>, hoist range-masked hit vectors, apply Boolean absorption, and use the full deterministic tie-breaking order.</li>
+<li>Fixed <code>learn_rules()</code> to ignore <code>NA</code> labels when computing precursor ranges, propagate DNF completeness, and avoid repeated per-class masking.</li>
+<li>Fixed <code>permute_group_labels()</code> to permute freely across structure groups (breaking majority ties alphabetically) instead of freezing unique-size groups, and updated <code>bootstrap_rules()</code> to drop degenerate 0-positive and all-positive draws as <code>NA</code> rather than <code>0</code>.</li>
+<li>Fixed <code>check_cv_settings()</code> to validate <code>control$cv_folds</code> when <code>validate = TRUE</code>, and unified <code>compute_cv_mcc()</code> onto <code>cross_validate_rules()</code>.</li>
+<li>Fixed formula annotation edge cases: <code>Na</code>/<code>K</code> monovalent RDBE terms, empty-InChI and short <code>/q</code> layer guards, H-only subformula enumeration, excluding empty subformulas in negative mode, precursor-mass pruning before <code>outer()</code>, and dropping non-positive rounded tokens.</li>
+<li>Fixed <code>load_background_data()</code> to preserve finite <code>precursorMz</code> values via <code>coalesce_precursor_mz()</code> and skip <code>$SKELETON</code> extraction, and fixed <code>to_massql()</code> to validate <code>precursor_range</code> for empty queries and reject half-<code>NA</code> rows.</li>
+<li>Fixed <code>tools/massql_parity.py</code> to close output handles, match <code>BEGIN IONS</code> case-insensitively, and subtract <code>bg_fp</code> when present.</li>
+<li>Broke all 6 cross-file module cycles into an acyclic 6-layer DAG matching <code>DESCRIPTION</code> <code>Collate</code> order and removed the duplicate <code>discover_skeleton_queries()</code> pipeline.</li>
+</ul>
+</section>
 <section id="new-features-1" class="level2">
 <h2 class="anchored" data-anchor-id="new-features-1">New features</h2>
 <ul>

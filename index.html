@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -99,10 +99,10 @@ div.csl-indent {
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -294,7 +294,8 @@ div.csl-indent {
 <h2 class="anchored" data-anchor-id="requirements">Requirements</h2>
 <ul>
 <li><strong>R (&gt;= 4.5.0)</strong> with <code>MsBackendMgf</code> and <code>Spectra</code>.</li>
-<li><strong>MS2 spectra with class metadata</strong>: an <code>.mgf</code> file, a <code>Spectra</code> object, or a compatible <code>data.frame</code> containing MS2 scans, <code>precursorMz</code> values, and a <code>SKELETON</code> metadata column (lowercase <code>skeleton</code> is accepted as a fallback). Skeleton classes with fewer than <code>n_skel_min</code> MS2 spectra are skipped.</li>
+<li><strong>MS2 spectra with class metadata</strong>: an <code>.mgf</code> file, a <code>Spectra</code> object, or a compatible <code>data.frame</code> containing MS2 scans, <code>precursorMz</code> values, and a class column (<code>SKELETON</code> by default, configurable via <code>class_col</code>; lowercase <code>skeleton</code> is accepted as a fallback). Skeleton classes with fewer than <code>n_skel_min</code> MS2 spectra are skipped.</li>
+<li>Optional metadata for validation and formula annotation: <code>INCHIKEY</code>, <code>INCHI</code>, or <code>SMILES</code> (used for structure-level cross-validation grouping when <code>cv_group</code> is <code>NULL</code>), plus <code>FORMULA</code>/<code>INCHI</code> and <code>ADDUCT</code> for <code>feature_mode = "formula"</code>.</li>
 </ul>
 </section>
 <section id="installation" class="level2">
@@ -340,8 +341,17 @@ div.csl-indent {
 <span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a>  <span class="at">mrmr_redundancy_weight =</span> <span class="fl">0.3</span>,</span>
 <span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>  <span class="at">verbose =</span> <span class="cn">FALSE</span>,</span>
 <span id="cb5-17"><a href="#cb5-17" aria-hidden="true" tabindex="-1"></a>  <span class="at">cv_folds =</span> <span class="cn">NULL</span>,</span>
-<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>  <span class="at">cv_group =</span> <span class="cn">NULL</span></span>
-<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb5-18"><a href="#cb5-18" aria-hidden="true" tabindex="-1"></a>  <span class="at">cv_group =</span> <span class="cn">NULL</span>,</span>
+<span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>  <span class="at">class_col =</span> <span class="st">"SKELETON"</span>,</span>
+<span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>  <span class="at">feature_mode =</span> <span class="fu">c</span>(<span class="st">"mz"</span>, <span class="st">"formula"</span>),</span>
+<span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a>  <span class="at">search =</span> <span class="fu">c</span>(<span class="st">"mrmr"</span>, <span class="st">"exhaustive"</span>),</span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a>  <span class="at">max_clauses =</span> <span class="dv">1</span>L,</span>
+<span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">precursor_range =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb5-24"><a href="#cb5-24" aria-hidden="true" tabindex="-1"></a>  <span class="at">background =</span> <span class="cn">NULL</span>,</span>
+<span id="cb5-25"><a href="#cb5-25" aria-hidden="true" tabindex="-1"></a>  <span class="at">report =</span> <span class="fu">c</span>(<span class="st">"basic"</span>, <span class="st">"full"</span>),</span>
+<span id="cb5-26"><a href="#cb5-26" aria-hidden="true" tabindex="-1"></a>  <span class="at">validate =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb5-27"><a href="#cb5-27" aria-hidden="true" tabindex="-1"></a>  <span class="at">control =</span> <span class="fu">list</span>()</span>
+<span id="cb5-28"><a href="#cb5-28" aria-hidden="true" tabindex="-1"></a>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </section>
 <section id="output-massql-translation-and-known-behavior" class="level3">
 <h3 class="anchored" data-anchor-id="output-massql-translation-and-known-behavior">Output, MassQL translation, and known behavior</h3>
@@ -353,6 +363,7 @@ div.csl-indent {
 <li><code>combined_ions</code>: conjunction (<code>&amp;</code>) of fragments (<code>_frag</code>, m/z) and neutral losses (<code>_nl</code>, Da).</li>
 <li><code>massql</code>: executable <a href="https://mwang87.github.io/MassQueryLanguage_Documentation/">MassQL</a> query (<code>QUERY scaninfo(MS2DATA) WHERE ...</code>).</li>
 </ul>
+<p>With <code>report = "full"</code> (or <code>validate = TRUE</code>), the output adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code>, plus option-specific columns: <code>combined_formulas</code> (<code>feature_mode = "formula"</code>), <code>prec_lo</code> / <code>prec_hi</code> (<code>precursor_range = TRUE</code>), <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>fdr_at_prevalence</code> (<code>background</code> supplied), <code>search_complete</code> (<code>search = "exhaustive"</code>), and validation metrics <code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>, <code>perm_p</code>, <code>perm_q</code>, <code>mcc_ci_lo</code>, and <code>mcc_ci_hi</code> (<code>validate = TRUE</code>).</p>
 <p>Ion expressions, including disjunctions, can be converted directly with <code>to_massql()</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>SpectraToQueries<span class="sc">::</span><span class="fu">to_massql</span>(</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="st">"108.0804_frag &amp; (241.095_nl | 144.0807_frag)"</span>,</span>

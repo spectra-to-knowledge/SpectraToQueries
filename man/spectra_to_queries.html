@@ -2,7 +2,7 @@
 <html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.11.9">
+<meta name="generator" content="quarto-1.11.10">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -81,10 +81,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="../site_libs/quarto-html/tippy.umd.min.js"></script>
 <script src="../site_libs/quarto-html/anchor.min.js"></script>
 <link href="../site_libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="../site_libs/quarto-html/quarto-syntax-highlighting-63b5708e65d6cd79cd7618c58d0c21e7.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="../site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -490,7 +490,7 @@ Optional non-target spectra (<code>Spectra</code>, <code>data.frame</code>, or M
 <code id="report">report</code>
 </td>
 <td>
-<code>“basic”</code> (default) returns <code>skeleton</code>, <code>mcc</code>, <code>combined_ions</code>, <code>massql</code>. <code>“full”</code> adds the class size <code>n_pos</code>, the number of distinct structures <code>n_structures</code>, confusion counts over all scored spectra (<code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>), <code>precision</code>, <code>recall</code>, and mode-specific columns.
+<code>“basic”</code> (default) returns <code>skeleton</code>, <code>mcc</code>, <code>combined_ions</code>, <code>massql</code>. <code>“full”</code> adds the class size <code>n_pos</code>, the number of distinct structures <code>n_structures</code>, confusion counts over all scored spectra (<code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>), <code>precision</code>, <code>recall</code>, and mode-specific columns: <code>combined_formulas</code> (<code>feature_mode = “formula”</code>), <code>prec_lo</code> / <code>prec_hi</code> (<code>precursor_range = TRUE</code>), <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>fdr_at_prevalence</code> (<code>background</code> supplied), and <code>search_complete</code> (<code>search = “exhaustive”</code>).
 </td>
 </tr>
 <tr>
@@ -498,7 +498,7 @@ Optional non-target spectra (<code>Spectra</code>, <code>data.frame</code>, or M
 <code id="validate">validate</code>
 </td>
 <td>
-Logical; if <code>TRUE</code> (implies <code>report = “full”</code>), adds out-of-sample and significance estimates: grouped stratified cross-validation (<code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>; the whole pipeline is refit on each training split, with folds assigned as for <code>cv_folds</code> and grouped as described for <code>cv_group</code>), a label-permutation null (<code>perm_p</code>, and Benjamini-Hochberg <code>perm_q</code> across classes; the whole selection is rerun per permutation), and bootstrap percentile intervals of the in-sample MCC of the selected rule (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>; they do not account for selection). Default is <code>FALSE</code>.
+Logical; if <code>TRUE</code> (implies <code>report = “full”</code>), adds out-of-sample and significance estimates: grouped stratified cross-validation (<code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>; the whole pipeline is refit on each training split, with folds assigned as for <code>cv_folds</code> and grouped as described for <code>cv_group</code>), a label-permutation null (<code>perm_p</code>, and Benjamini-Hochberg <code>perm_q</code> across classes; labels are permuted across all structure groups without restricting to equal-size groups, breaking majority-label ties alphabetically, and the whole selection is rerun per permutation), and bootstrap percentile intervals of the in-sample MCC of the selected rule (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>; degenerate resamples with zero or all positives yield <code>NA</code> and are omitted from quantiles, and intervals do not account for selection). All reported MCC summaries are rounded to <code>decimals</code>. Default is <code>FALSE</code>.
 </td>
 </tr>
 <tr>
