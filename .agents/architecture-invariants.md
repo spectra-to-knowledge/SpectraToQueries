@@ -50,13 +50,17 @@ pass a change.
   and bounded-diameter (aggregating exact duplicate m/z values before sweeping
   and keeping every member within `dalton + centroid * ppm / 1e6` of its
   centroid).
-- `discover_skeleton_queries()` is the pure computational core (zero file I/O,
-  zero dataset loading, zero global state mutation).
-- `summarize_best_queries()` breaks ties deterministically by rounded MCC, fewer
-  ions, higher unrounded MCC, higher precision, more fragments, and canonical
-  ion order.
-- `assign_grouped_folds()` and `compute_cv_mcc()` use zero RNG and keep
-  identical non-empty `cv_group` values strictly within one fold.
+- `fit_queries()` is the pure computational core (zero file I/O, zero dataset
+  loading, zero global state mutation), reusing `discover_candidates()`,
+  `precompute_ion_hits()`, and `learn_rules()`.
+- `R/` follows a strictly acyclic 6-layer DAG matching the topological `Collate`
+  order in `DESCRIPTION`: zero cross-file cycles and zero forward edges.
+- `summarize_best_queries()` and `extend_rule_dnf()` break ties
+  deterministically by rounded MCC, fewer ions, higher unrounded MCC, higher
+  precision, more fragments, and canonical ion order.
+- `assign_grouped_folds()`, `cross_validate_rules()`, and `compute_cv_mcc()` use
+  zero RNG and keep identical non-empty `cv_group` values strictly within one
+  fold.
 - `create_dir()` must verify directory creation
   (`dir.create(..., showWarnings = FALSE)`
   - `dir.exists()`) and fail via `abort_input()` instead of emitting a false
@@ -124,9 +128,10 @@ pass a change.
   add a second fold assigner.
 - Cross-validation refits discovery, scoring, and learning on each training
   split with `cv_train_n_skel_min()` and must never split a group across folds.
-  For default rule options, `compute_cv_mcc()` and `cross_validate_rules()` must
-  return identical `cv_mcc` (tested). Permutations shuffle labels between groups
-  of equal size.
+  `cross_validate_rules()` is the single shared CV engine (`compute_cv_mcc()`
+  delegates to it). Permutations shuffle labels across all structure groups
+  (majority ties broken alphabetically), and bootstrap draws with zero or all
+  positives record `NA` and are omitted from quantiles.
 - Permutation and bootstrap randomness runs inside
   `with_seed(control$seed, ...)`, which restores the caller's `.Random.seed`.
 - Background spectra carry the reserved label `background_label()`. They are

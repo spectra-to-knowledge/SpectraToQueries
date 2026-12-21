@@ -27,11 +27,12 @@ reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
 
 ## Repository Map
 
-- `R/`: Package source (`SpectraToQueries-package.R`, `data.R`,
-  `input_checks.R`, `spectra_io.R`, `preprocess_spectra.R`, `feature_matrix.R`,
-  `annotate_formula.R`, `mcc.R`, `query_hits.R`, `select_candidates.R`,
+- `R/`: Package source in topological `Collate` order
+  (`SpectraToQueries-package.R`, `data.R`, `input_checks.R`, `mcc.R`,
+  `preprocess_spectra.R`, `query_hits.R`, `spectra_io.R`, `to_massql.R`,
+  `feature_matrix.R`, `annotate_formula.R`, `select_candidates.R`,
   `search_combinations.R`, `learn_rules.R`, `cross_validation.R`, `validate.R`,
-  `to_massql.R`, `spectra_to_queries.R`).
+  `spectra_to_queries.R`).
 - `tests/testthat/`: `test-architecture.R`, `test-to_massql.R`,
   `test-preprocessing.R`, `test-scoring.R`, `test-pipeline.R`,
   `test-properties.R`, `test-formula.R`, `test-learn.R`, `test-validation.R`,
