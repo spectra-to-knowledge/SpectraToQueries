@@ -138,16 +138,16 @@ cv_fold_count <- function(p) {
 }
 
 #' @title Grouping vector for cross-validation folds
-#' @description The `cv_group` column when given; otherwise, under
-#'   `validate = TRUE`, inferred structure groups (unless
-#'   `control$cv_grouping = "spectrum"`); otherwise `NULL` (no grouping).
+#' @description The `cv_group` column when given; otherwise the inferred
+#'   structure groups, or `NULL` (no grouping) when
+#'   `control$cv_grouping = "spectrum"`.
 #' @keywords internal
 #' @noRd
 cv_groups <- function(lib, fit, p) {
   if (!is.null(p$cv_group)) {
     return(Spectra::spectraData(lib)[[p$cv_group]])
   }
-  if (!isTRUE(p$validate) || identical(p$control$cv_grouping, "spectrum")) {
+  if (identical(p$control$cv_grouping, "spectrum")) {
     return(NULL)
   }
   fit$groups

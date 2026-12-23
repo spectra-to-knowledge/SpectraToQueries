@@ -169,10 +169,11 @@ prepare_library_spectra <- function(spectra_obj) {
 #' compounds outside the library. Use `validate = TRUE` to estimate
 #' out-of-sample performance (`cv_mcc`) and whether a query beats chance
 #' (`perm_p`, `perm_q`), and `background` to measure false positives on
-#' non-target spectra. Cross-validation keeps all spectra of one structure
-#' (InChIKey first block or InChI main layers) in the same fold, so `cv_mcc`
-#' estimates performance on structures absent from the library; `n_structures`
-#' gives the number of distinct structures behind each class.
+#' non-target spectra. Cross-validation (`cv_folds` or `validate = TRUE`)
+#' keeps all spectra of one structure (InChIKey first block or InChI main
+#' layers) in the same fold, so `cv_mcc` estimates performance on structures
+#' absent from the library; `n_structures` gives the number of distinct
+#' structures behind each class.
 #'
 #' **Options.** `feature_mode = "formula"` replaces m/z binning by subformula
 #' annotation, `search = "exhaustive"` removes the heuristic candidate
@@ -225,9 +226,10 @@ prepare_library_spectra <- function(spectra_obj) {
 #' @param verbose Logical scalar; if `TRUE`, prints pipeline progress messages.
 #'   Default is `FALSE`.
 #' @param cv_folds Optional integer scalar (`>= 2`) enabling deterministic
-#'   stratified k-fold cross-validation. When non-`NULL`, appends a `cv_mcc`
-#'   column containing pooled out-of-fold MCC (rounded to `decimals`) evaluated
-#'   against queries discovered independently on each training fold (classes
+#'   stratified k-fold cross-validation, grouped as described for `cv_group`.
+#'   When non-`NULL`, appends a `cv_mcc` column containing pooled out-of-fold
+#'   MCC (rounded to `decimals`) evaluated against queries discovered
+#'   independently on each training fold (classes
 #'   are kept in a training fold when they have at least
 #'   `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there).
 #'   With non-default rule options (`feature_mode`, `search`, `max_clauses`,
@@ -238,9 +240,10 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   in `spectra` (e.g., an InChIKey connectivity block or scaffold ID) whose
 #'   identical non-`NA`, non-empty values are kept strictly within the same CV
 #'   fold to prevent structural leakage. Ignored when `cv_folds` is `NULL`
-#'   and `validate` is `FALSE`. With `validate = TRUE` and `cv_group = NULL`,
-#'   folds are grouped by structure (InChIKey connectivity block, else InChI
-#'   main layers, else SMILES). Default is `NULL`.
+#'   and `validate` is `FALSE`. With `cv_group = NULL`, folds are grouped by
+#'   structure (InChIKey connectivity block, else InChI main layers, else
+#'   SMILES; spectra without any of these are their own group) unless
+#'   `control$cv_grouping = "spectrum"`. Default is `NULL`.
 
 #' @param class_col Name of the spectra variable holding class labels. Default
 #'   is `"SKELETON"` (lowercase `skeleton` is accepted as a fallback).

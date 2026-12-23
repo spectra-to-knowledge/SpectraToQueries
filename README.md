@@ -118,7 +118,8 @@ qualifying skeleton class:
 - `skeleton`: chemical class identifier.
 - `mcc`: Matthews Correlation Coefficient on the input MS2 library.
 - `cv_mcc`: optional pooled out-of-fold MCC when `cv_folds` is supplied
-  (deterministic, stratified, and grouped by `cv_group` if given).
+  (deterministic, stratified, and grouped by `cv_group`, or by structure when
+  `cv_group` is `NULL`).
 - `combined_ions`: conjunction (`&`) of fragments (`_frag`, m/z) and neutral
   losses (`_nl`, Da).
 - `massql`: executable
@@ -160,8 +161,7 @@ The reported `mcc` is an in-sample value: the best of many candidate
 combinations, scored on the library that selected it. Pass `validate = TRUE` to
 add grouped cross-validation (`cv_mcc`, with spectra of one structure kept in
 the same fold), a label-permutation test (`perm_p`, `perm_q`), and bootstrap
-intervals. `cv_folds` alone adds only `cv_mcc` (grouped by `cv_group` when
-given):
+intervals. `cv_folds` alone adds only `cv_mcc`, from the same folds:
 
 ```r
 SpectraToQueries::spectra_to_queries(export = NULL, validate = TRUE)

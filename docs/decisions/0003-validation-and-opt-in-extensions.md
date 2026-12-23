@@ -25,7 +25,8 @@ null model, or false-positive estimate on non-target compounds was available.
     deterministic `assign_grouped_folds()`, and `validate = TRUE` uses
     `cv_folds` when given (else `control$cv_folds`).
   - Without `cv_group`, spectra are grouped by InChIKey first block, else InChI
-    formula, connectivity and hydrogen layers (stereo ignored), else SMILES.
+    formula, connectivity and hydrogen layers (stereo ignored), else SMILES, for
+    `cv_folds` and `validate = TRUE` alike.
   - Discovery, scoring and learning are refit on each training split. The
     threshold `n_skel_min` is scaled by `(k - 1) / k` (at least 2) so classes
     near the threshold still learn a rule. Both `cv_folds` and `validate = TRUE`

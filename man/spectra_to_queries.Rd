@@ -92,9 +92,10 @@ lower grouped mean MCC.}
 Default is \code{FALSE}.}
 
 \item{cv_folds}{Optional integer scalar (\verb{>= 2}) enabling deterministic
-stratified k-fold cross-validation. When non-\code{NULL}, appends a \code{cv_mcc}
-column containing pooled out-of-fold MCC (rounded to \code{decimals}) evaluated
-against queries discovered independently on each training fold (classes
+stratified k-fold cross-validation, grouped as described for \code{cv_group}.
+When non-\code{NULL}, appends a \code{cv_mcc} column containing pooled out-of-fold
+MCC (rounded to \code{decimals}) evaluated against queries discovered
+independently on each training fold (classes
 are kept in a training fold when they have at least
 \code{max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))} spectra there).
 With non-default rule options (\code{feature_mode}, \code{search}, \code{max_clauses},
@@ -106,9 +107,10 @@ on each training fold. Default is \code{NULL} (no cross-validation; with
 in \code{spectra} (e.g., an InChIKey connectivity block or scaffold ID) whose
 identical non-\code{NA}, non-empty values are kept strictly within the same CV
 fold to prevent structural leakage. Ignored when \code{cv_folds} is \code{NULL}
-and \code{validate} is \code{FALSE}. With \code{validate = TRUE} and \code{cv_group = NULL},
-folds are grouped by structure (InChIKey connectivity block, else InChI
-main layers, else SMILES). Default is \code{NULL}.}
+and \code{validate} is \code{FALSE}. With \code{cv_group = NULL}, folds are grouped by
+structure (InChIKey connectivity block, else InChI main layers, else
+SMILES; spectra without any of these are their own group) unless
+\code{control$cv_grouping = "spectrum"}. Default is \code{NULL}.}
 
 \item{class_col}{Name of the spectra variable holding class labels. Default
 is \code{"SKELETON"} (lowercase \code{skeleton} is accepted as a fallback).}
@@ -237,10 +239,11 @@ class it is optimistic, and it says nothing about false positives among
 compounds outside the library. Use \code{validate = TRUE} to estimate
 out-of-sample performance (\code{cv_mcc}) and whether a query beats chance
 (\code{perm_p}, \code{perm_q}), and \code{background} to measure false positives on
-non-target spectra. Cross-validation keeps all spectra of one structure
-(InChIKey first block or InChI main layers) in the same fold, so \code{cv_mcc}
-estimates performance on structures absent from the library; \code{n_structures}
-gives the number of distinct structures behind each class.
+non-target spectra. Cross-validation (\code{cv_folds} or \code{validate = TRUE})
+keeps all spectra of one structure (InChIKey first block or InChI main
+layers) in the same fold, so \code{cv_mcc} estimates performance on structures
+absent from the library; \code{n_structures} gives the number of distinct
+structures behind each class.
 
 \strong{Options.} \code{feature_mode = "formula"} replaces m/z binning by subformula
 annotation, \code{search = "exhaustive"} removes the heuristic candidate

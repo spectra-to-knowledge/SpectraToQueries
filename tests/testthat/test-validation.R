@@ -100,14 +100,13 @@ testthat::test_that("cv helpers resolve folds, groups and thresholds", {
     cv_groups(sp, fit, list(cv_group = "GRP")),
     c("g", "g", "h", NA)
   )
-  testthat::expect_null(cv_groups(sp, fit, list(validate = FALSE)))
   testthat::expect_null(cv_groups(
     sp,
     fit,
-    list(validate = TRUE, control = list(cv_grouping = "spectrum"))
+    list(control = list(cv_grouping = "spectrum"))
   ))
   testthat::expect_identical(
-    cv_groups(sp, fit, list(validate = TRUE, control = list())),
+    cv_groups(sp, fit, list(cv_folds = 2L, control = stq_control())),
     fit$groups
   )
   tab <- data.frame(skeleton = "A")

@@ -9,7 +9,11 @@ byte-identical).
 - `cv_folds` adds a pooled out-of-fold `cv_mcc` from deterministic stratified
   folds; `cv_group` names a metadata column whose values stay within one fold. A
   class is learned on a training fold when it has at least
-  `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there.
+  `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there. Without
+  `cv_group`, `cv_folds` now keeps all spectra of one structure in the same
+  fold, as `validate = TRUE` does (`control$cv_grouping = "spectrum"` restores
+  replicate-level folds). On raw MIADB this lowers the mean `cv_mcc` of
+  `cv_folds = 5` from 0.31 to 0.17.
 
 - `spectra_to_queries(validate = TRUE)` estimates how queries perform on
   structures absent from the library and whether they beat chance:
