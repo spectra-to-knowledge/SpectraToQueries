@@ -954,6 +954,18 @@ testthat::test_that("cross-validation prevents group leakage and is exact", {
   testthat::expect_true(all(res_grouped$cv_mcc == 0))
   testthat::expect_true(all(res_ungrouped$cv_mcc > res_grouped$cv_mcc))
 
+  # Structure metadata groups the folds without cv_group
+  df_key <- df_iso
+  df_key$INCHIKEY <- df_key$CONN
+  res_key <- spectra_to_queries(
+    df_key,
+    export = NULL,
+    n_skel_min = 2L,
+    n_spec_min = 2L,
+    cv_folds = 3L
+  )
+  testthat::expect_identical(res_key$cv_mcc, res_grouped$cv_mcc)
+
   # MIADB subset CV returns bounded cv_mcc and exercises verbose + ungrouped
   testthat::expect_message(
     res_sub_cv <- spectra_to_queries(
