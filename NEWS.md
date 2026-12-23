@@ -59,6 +59,9 @@ neutral-loss window described under "Breaking changes".
 
 ## Bug fixes & hardening
 
+- The grouped MIADB MGF now carries `PEPMASS`, so upstream `massql` reads its
+  precursors and `mia_spectra_grouped_df` stores `precursorMz` directly (same
+  values as before, previously filled from `PRECURSOR_MZ` on load).
 - `fdr_at_prevalence` is now cross-validated: it combines the held-out recall
   with the held-out background false-positive rate (new column `cv_bg_fpr`),
   estimated as `(fp + 1) / (n + 1)` so that no observed false positive no longer

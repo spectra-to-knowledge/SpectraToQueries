@@ -77,8 +77,7 @@ false-positive estimate on non-target compounds was available.
 
 - **MassQL parity.** `tools/massql_parity.py` runs the emitted queries with
   upstream `massql` and compares hit counts with `tp + fp` (21 of 21 for the
-  default raw MIADB queries; the grouped MGF needs a `PEPMASS` field before
-  `massql` reads its precursors, after which 17 of 17 agree).
+  default raw MIADB queries and 17 of 17 for the grouped ones).
 
 - **Expected FDR from held-out data.** With `background`, `fdr_at_prevalence`
   combines the pooled out-of-fold recall with the out-of-fold background
