@@ -58,9 +58,8 @@ pass a change.
 - `summarize_best_queries()` and `extend_rule_dnf()` break ties
   deterministically by rounded MCC, fewer ions, higher unrounded MCC, higher
   precision, more fragments, and canonical ion order.
-- `assign_grouped_folds()`, `cross_validate_rules()`, and `compute_cv_mcc()` use
-  zero RNG and keep identical non-empty `cv_group` values strictly within one
-  fold.
+- `assign_grouped_folds()` and `cross_validate_rules()` use zero RNG and keep
+  identical non-empty `cv_group` values strictly within one fold.
 - `create_dir()` must verify directory creation
   (`dir.create(..., showWarnings = FALSE)`
   - `dir.exists()`) and fail via `abort_input()` instead of emitting a false
@@ -75,7 +74,8 @@ pass a change.
   warning (`Distinct SKELETON labels collide after '+' to '.' normalization`).
 - `intensity_min` is validated in `[0, 100]` and enforced as `>= intensity_min`
   relative to each raw spectrum's base peak (`0..100`) during
-  `prepare_query_data()`, matching MassQL `INTENSITYPERCENT=`.
+  `prepare_query_data()`, matching MassQL `INTENSITYPERCENT=`. Peaks without
+  positive intensity are never matched.
 - Filter to `msLevel == 2L` and non-empty `SKELETON` metadata before computing
   `total_spectra` or MCC denominators. Accept lowercase `skeleton` as fallback
   in `load_input_spectra()`.
@@ -124,14 +124,14 @@ pass a change.
   label-dependent.
 - There is one cross-validation fold scheme: `assign_grouped_folds()`
   (deterministic, no RNG). `cv_folds` / `cv_group` drive it; `validate = TRUE`
-  reuses it, grouping by `structure_groups()` when `cv_group` is `NULL`. Never
-  add a second fold assigner.
+  reuses it. Both group by `structure_groups()` when `cv_group` is `NULL`
+  (unless `control$cv_grouping = "spectrum"`). Never add a second fold assigner.
 - Cross-validation refits discovery, scoring, and learning on each training
   split with `cv_train_n_skel_min()` and must never split a group across folds.
-  `cross_validate_rules()` is the single shared CV engine (`compute_cv_mcc()`
-  delegates to it). Permutations shuffle labels across all structure groups
-  (majority ties broken alphabetically), and bootstrap draws with zero or all
-  positives record `NA` and are omitted from quantiles.
+  `cross_validate_rules()` is the single shared CV engine. Permutations shuffle
+  labels across all structure groups (majority ties broken alphabetically), and
+  bootstrap draws with zero or all positives record `NA` and are omitted from
+  quantiles.
 - Permutation and bootstrap randomness runs inside
   `with_seed(control$seed, ...)`, which restores the caller's `.Random.seed`.
 - Background spectra carry the reserved label `background_label()`. They are
@@ -139,7 +139,8 @@ pass a change.
   Library labels equal to it raise `stq_input_error`.
 - Rules evaluated by `rule_hits()` (clauses OR-ed, ions AND-ed, optional
   precursor range) must match the emitted MassQL. Precursor ranges are rounded
-  outward to 1e-4 Da and emitted as `MS2PREC=X AND X=range(min=, max=)`.
+  outward to 1e-4 Da and emitted as `MS2PREC=<center>:TOLERANCEMZ=<half-width>`
+  (never `MS2PREC=X AND X=range()`, which `massql` widens by 0.1 Da).
 - Formula mode accepts a precursor ion formula only when its theoretical m/z
   matches `precursorMz` within `control$formula_ppm` + `control$formula_dalton`.
 - Advanced settings go in `control` (validated by `stq_control()`), not new
