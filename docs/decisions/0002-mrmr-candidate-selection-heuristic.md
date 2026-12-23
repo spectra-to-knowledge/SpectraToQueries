@@ -19,8 +19,11 @@ heuristics and a consensus peak weighting rule:
 ## Decision
 
 - **Expose `mrmr_redundancy_weight = 0.3` as a validated parameter**
-  (`spectra_to_queries()`): weights in `[0.1, 0.3]` yield parsimonious MIADB
-  queries while `0` disables redundancy penalization.
+  (`spectra_to_queries()`); `0` disables redundancy penalization. The default is
+  a heuristic, not a tuned value: on MIADB, weights from `0` to `1` change the
+  mean in-sample MCC and the mean structure-level cross-validated MCC by at most
+  0.02 each (cross-validated: 0.18 to 0.20 raw, 0.16 to 0.18 grouped), and no
+  weight is best on both libraries.
 - **Filter strictly improving conjunctions before ranking**:
   `select_forward_mrmr_ions()` selects the best candidate among those where
   `mccs_k > active_mccs` so a non-improving higher-MCC ion cannot shadow a

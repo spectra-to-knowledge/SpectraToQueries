@@ -83,10 +83,11 @@ relative intensity (0 to 100 per spectrum), summed over all spectra, is
 \item{mrmr_redundancy_weight}{Non-negative weight applied to the mean
 absolute negative-class \code{phi} correlation penalty during forward mRMR
 candidate selection (\code{score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi}). Set to \code{0} to disable redundancy penalization. Default is
-\code{0.3} (empirical heuristic from Szwarc et al. 2025); on MIADB, weights in
-\verb{[0.1, 0.3]} give nearly identical, parsimonious queries, whereas \code{0}
-raises the raw mean in-sample MCC by about 0.015 but lowers the grouped
-one by about 0.01, as do weights \verb{>= 0.5}.}
+\code{0.3} (empirical heuristic from Szwarc et al. 2025). The setting has
+little measurable effect on MIADB: for weights from \code{0} to \code{1}, the mean
+in-sample MCC and the mean structure-level cross-validated MCC each vary
+by at most 0.02 (the latter between 0.18 and 0.20 on the raw library and
+between 0.16 and 0.18 on the grouped one), with no weight best on both.}
 
 \item{verbose}{Logical scalar; if \code{TRUE}, prints pipeline progress messages.
 Default is \code{FALSE}.}

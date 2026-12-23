@@ -78,10 +78,10 @@ to an `.mgf` file containing a `SKELETON` metadata field. For small libraries (<
 ### Tuning candidate redundancy (`mrmr_redundancy_weight`)
 
 `mrmr_redundancy_weight` (default `0.3`) penalizes candidate ions whose
-false-positive profiles correlate on negative spectra. On the bundled MIADB
-datasets, weights in `[0.1, 0.3]` yield nearly identical, parsimonious queries,
-while `0` disables the penalty (mean in-sample MCC about 0.015 higher on the raw
-library and about 0.01 lower on the grouped one):
+false-positive profiles correlate on negative spectra; `0` disables the penalty.
+On the bundled MIADB datasets the setting matters little: for weights from `0`
+to `1`, mean in-sample and cross-validated MCC each vary by at most 0.02, and no
+weight is best on both the raw and the grouped library. Without the penalty:
 
 ```{r}
 #| label: "mrmr-weight"

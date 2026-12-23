@@ -223,10 +223,11 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   absolute negative-class `phi` correlation penalty during forward mRMR
 #'   candidate selection (`score = best_conj_mcc - mrmr_redundancy_weight *
 #'   mean_abs_phi`). Set to `0` to disable redundancy penalization. Default is
-#'   `0.3` (empirical heuristic from Szwarc et al. 2025); on MIADB, weights in
-#'   `[0.1, 0.3]` give nearly identical, parsimonious queries, whereas `0`
-#'   raises the raw mean in-sample MCC by about 0.015 but lowers the grouped
-#'   one by about 0.01, as do weights `>= 0.5`.
+#'   `0.3` (empirical heuristic from Szwarc et al. 2025). The setting has
+#'   little measurable effect on MIADB: for weights from `0` to `1`, the mean
+#'   in-sample MCC and the mean structure-level cross-validated MCC each vary
+#'   by at most 0.02 (the latter between 0.18 and 0.20 on the raw library and
+#'   between 0.16 and 0.18 on the grouped one), with no weight best on both.
 #' @param verbose Logical scalar; if `TRUE`, prints pipeline progress messages.
 #'   Default is `FALSE`.
 #' @param cv_folds Optional integer scalar (`>= 2`) enabling deterministic
