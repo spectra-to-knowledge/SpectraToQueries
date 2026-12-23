@@ -929,6 +929,10 @@ testthat::test_that("cross-validation prevents group leakage and is exact", {
   )
   testthat::expect_identical(f_na[1L], f_na[2L])
   testthat::expect_identical(f_na[5L], f_na[6L])
+  testthat::expect_identical(
+    sort(assign_grouped_folds(rep("A", 4L), 2L, groups = c("", " ", "", ""))),
+    c(1L, 1L, 2L, 2L)
+  )
 
   # Grouped CV blocks stereoisomer leakage that ungrouped CV inflates
   res_ungrouped <- spectra_to_queries(

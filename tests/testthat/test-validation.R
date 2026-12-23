@@ -178,6 +178,10 @@ testthat::test_that("group label permutation preserves group coherence", {
   set.seed(1L)
   tie_perm <- permute_group_labels(tie_labels, tie_groups)
   testthat::expect_setequal(unique(tie_perm), c("A", "C"))
+  # Each group carries its own label, whatever the other groups hold
+  set.seed(1L)
+  own <- permute_group_labels(c("A", "B", rep("C", 5L)), c(1L, 2L, rep(3L, 5L)))
+  testthat::expect_identical(sort(own[1:3]), c("A", "B", "C"))
 })
 
 testthat::test_that("planted markers are significant and generalize", {
@@ -510,6 +514,7 @@ testthat::test_that("extended arguments are validated", {
   err(control = list(cv_folds = 1L))
   err(control = list(cv_grouping = "x"))
   err(control = list(prevalence = 2))
+  err(control = list(max_nodes = 1.5))
   testthat::expect_identical(stq_control()$n_perm, 99L)
   testthat::expect_identical(stq_control(list(n_perm = 5L))$n_perm, 5L)
   # Documented defaults
@@ -635,4 +640,19 @@ testthat::test_that("validate checks control$cv_folds and empty CV", {
   boot_mix <- with_seed(3L, bootstrap_rules(mixed_fit, p, 1:4))
   testthat::expect_identical(boot_mix$mcc_ci_lo, 1)
   testthat::expect_identical(boot_mix$mcc_ci_hi, 1)
+  # Resampling is with replacement: an imperfect rule (MCC 1/3) gets an
+  # interval around its in-sample value
+  noisy_fit <- list(
+    rules = deg_fit$rules,
+    qd = list(
+      mz = as.list(rep(100, 6L)),
+      precursor_mz = rep(300, 6L),
+      skeleton = rep(c("A", "B"), each = 3L)
+    ),
+    hits = list("100_frag" = c(TRUE, TRUE, FALSE, FALSE, FALSE, TRUE))
+  )
+  p$control$n_boot <- 200L
+  boot_noisy <- with_seed(1L, bootstrap_rules(noisy_fit, p, 1:6))
+  testthat::expect_lt(boot_noisy$mcc_ci_lo, 1 / 3)
+  testthat::expect_gt(boot_noisy$mcc_ci_hi, 1 / 3)
 })

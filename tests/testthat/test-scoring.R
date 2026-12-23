@@ -705,6 +705,11 @@ testthat::test_that("calc_mcc_vec matches hand-computed confusion matrices", {
     1.0,
     tolerance = 1e-12
   )
+  testthat::expect_equal(
+    calc_mcc_vec(3e80, 1e80, 4e80, 8e80),
+    calc_mcc_vec(3, 1, 4, 8),
+    tolerance = 1e-12
+  )
   testthat::expect_no_warning(
     testthat::expect_identical(
       calc_mcc_vec(
