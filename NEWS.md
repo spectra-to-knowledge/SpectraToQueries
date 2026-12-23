@@ -1,103 +1,41 @@
 # SpectraToQueries (development version)
 
-All additions are opt-in. Default queries differ from 0.1.0 only through the
+New options are opt-in. Default queries differ from 0.1.0 only through the
 neutral-loss window described under "Breaking changes".
 
 ## Breaking changes
 
-- Neutral losses now honor `ppm` when `dalton > 0`: a loss `nl` is matched
-  within `dalton + nl * ppm / 1e6`, like a fragment at that value, and `MS2NL`
-  conditions carry that window rounded up to 1e-6 Da (previously `dalton` alone,
-  so `ppm` was ignored for neutral losses). With the default tolerances this
-  changes the ion combination or MCC of 13 of 21 raw and 11 of 17 grouped MIADB
-  classes; the bundled reference tables are regenerated.
-- `to_massql()` no longer merges alternatives that need different windows into
-  one `MS2PROD=(a OR b)` / `MS2NL=(a OR b)` condition, which upstream `massql`
-  matched with the window of the largest m/z for every alternative. Such rules
-  are emitted as separate queries joined by `query_sep`; `OR` groups remain when
-  all alternatives share one tolerance (`ppm = 0`, or `dalton = 0`).
+- Neutral losses honor `ppm` when `dalton > 0`: a loss `nl` is matched within
+  `dalton + nl * ppm / 1e6`, like a fragment at that value, and `MS2NL`
+  conditions carry that window rounded up to 1e-6 Da (previously `dalton`
+  alone). With the default tolerances this changes the ion combination or MCC of
+  13 of 21 raw and 11 of 17 grouped MIADB classes; the bundled reference tables
+  are regenerated.
+- `to_massql()` emits `MS2PROD=(a OR b)` / `MS2NL=(a OR b)` only when all
+  alternatives share one tolerance (`ppm = 0`, or `dalton = 0`). Upstream
+  `massql` applied the window of the largest m/z to every alternative; such
+  rules are now separate queries joined by `query_sep`.
 - `to_massql()` never emits `TOLERANCEMZ=0`, which matches nothing in upstream
-  `massql` (open bounds): `dalton = 0, ppm = 0` now gives
-  `TOLERANCEMZ=0.000001`, and the `MS2PREC` window of `precursor_range` is
-  widened by 1e-6 Da so that both ends of the range match.
+  `massql` (open bounds): `dalton = 0, ppm = 0` gives `TOLERANCEMZ=0.000001`.
+- Peaks with zero intensity no longer count as present when queries are scored,
+  matching upstream `massql`.
 
 ## Validation
 
-- `cv_folds` adds a pooled out-of-fold `cv_mcc` from deterministic stratified
-  folds; `cv_group` names a metadata column whose values stay within one fold. A
-  class is learned on a training fold when it has at least
-  `max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))` spectra there. Without
-  `cv_group`, `cv_folds` now keeps all spectra of one structure in the same
-  fold, as `validate = TRUE` does (`control$cv_grouping = "spectrum"` restores
-  replicate-level folds). On raw MIADB this lowers the mean `cv_mcc` of
-  `cv_folds = 5` from 0.30 to 0.20.
-
-- `spectra_to_queries(validate = TRUE)` estimates how queries perform on
-  structures absent from the library and whether they beat chance:
-  - the same cross-validation, refitting the whole configured pipeline on each
-    training split; without `cv_group`, all spectra of one structure (InChIKey
-    first block, else InChI main layers, else SMILES) stay in the same fold
-    (`cv_mcc`, `cv_mcc_sd`, `cv_precision`, `cv_recall`);
-  - a label-permutation null rerunning the full selection, with labels permuted
-    across all structure groups (majority-label ties broken alphabetically)
-    (`perm_p`, and Benjamini-Hochberg `perm_q` across classes);
-  - group bootstrap percentile intervals of the in-sample MCC of the selected
-    rule (`mcc_ci_lo`, `mcc_ci_hi`; degenerate resamples with zero or all
-    positives yield `NA` and are omitted from quantiles).
-
-  Cross-validation uses no random numbers; permutation and bootstrap use
-  `control$seed` and restore the caller's random number stream.
-
-- `report = "full"` adds `n_pos`, `n_structures`, `tp`, `fp`, `fn`, `tn`,
-  `precision`, and `recall` (plus mode-specific columns `combined_formulas`,
-  `prec_lo` / `prec_hi`, `bg_n` / `bg_fp` / `bg_fpr` / `fdr_at_prevalence`, and
-  `search_complete`).
-
-- On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean
-  cross-validated MCC of about 0.20; three classes have only three distinct
-  structures. See the vignette and `data/interim/validation.tsv`.
-
-## Bug fixes & hardening
-
-- The grouped MIADB MGF now carries `PEPMASS`, so upstream `massql` reads its
-  precursors and `mia_spectra_grouped_df` stores `precursorMz` directly (same
-  values as before, previously filled from `PRECURSOR_MZ` on load).
-- `fdr_at_prevalence` is now cross-validated: it combines the held-out recall
-  with the held-out background false-positive rate (new column `cv_bg_fpr`),
-  estimated as `(fp + 1) / (n + 1)` so that no observed false positive no longer
-  gives an expected FDR of zero. It is `NA` without `cv_folds` or
-  `validate = TRUE`. It previously used in-sample recall and the in-sample rate
-  on background spectra the rule had been trained against.
-- Peaks with zero intensity no longer count as present when queries are scored,
-  matching upstream `massql`.
-- Fixed `search_best_conjunction()` to guard empty candidate lists and retain
-  shortest-length ties when the admissible upper bound equals the current best
-  rounded MCC.
-- Fixed `extend_rule_dnf()` to propagate `search_complete`, hoist range-masked
-  hit vectors, apply Boolean absorption, and use the full deterministic
-  tie-breaking order.
-- Fixed `learn_rules()` to ignore `NA` labels when computing precursor ranges,
-  propagate DNF completeness, and avoid repeated per-class masking.
-- Fixed `permute_group_labels()` to permute freely across structure groups
-  (breaking majority ties alphabetically) instead of freezing unique-size
-  groups, and updated `bootstrap_rules()` to drop degenerate 0-positive and
-  all-positive draws as `NA` rather than `0`.
-- Fixed `check_cv_settings()` to validate `control$cv_folds` when
-  `validate = TRUE`, and unified `compute_cv_mcc()` onto
-  `cross_validate_rules()`.
-- Fixed formula annotation edge cases: `Na`/`K` monovalent RDBE terms,
-  empty-InChI and short `/q` layer guards, H-only subformula enumeration,
-  excluding empty subformulas in negative mode, precursor-mass pruning before
-  `outer()`, and dropping non-positive rounded tokens.
-- Fixed `load_background_data()` to preserve finite `precursorMz` values via
-  `coalesce_precursor_mz()` and skip `$SKELETON` extraction, and fixed
-  `to_massql()` to validate `precursor_range` for empty queries and reject
-  half-`NA` rows.
-- Fixed `tools/massql_parity.py` to close output handles, match `BEGIN IONS`
-  case-insensitively, and subtract `bg_fp` when present.
-- Broke all 6 cross-file module cycles into an acyclic 6-layer DAG matching
-  `DESCRIPTION` `Collate` order and removed the duplicate
-  `discover_skeleton_queries()` pipeline.
+- `cv_folds` adds `cv_mcc`, a pooled out-of-fold MCC. The whole pipeline is
+  refit on each training split, folds are deterministic, and all spectra of one
+  structure (InChIKey first block, else InChI main layers, else SMILES) or of
+  one `cv_group` value stay in the same fold.
+- `validate = TRUE` adds to that a label-permutation test across structure
+  groups (`perm_p`, Benjamini-Hochberg `perm_q`) and group bootstrap intervals
+  of the in-sample MCC (`mcc_ci_lo`, `mcc_ci_hi`), seeded by `control$seed`
+  without touching the caller's random number stream.
+- `report = "full"` adds `n_pos`, `n_structures`, confusion counts, `precision`,
+  and `recall`, plus the columns of the enabled options.
+- On raw MIADB, the default queries reach a mean in-sample MCC of 0.69 but a
+  mean cross-validated MCC of about 0.20 (0.30 when replicate spectra of one
+  structure are split across folds). See the vignette and
+  `data/interim/validation.tsv`.
 
 ## New features
 
@@ -106,51 +44,22 @@ neutral-loss window described under "Breaking changes".
   `precursorMz`), drops unexplained peaks, and builds candidates from
   theoretical fragment and loss masses; reports gain `combined_formulas`.
 - `background` adds non-target spectra as negatives during learning and
-  evaluation, and reports `bg_n`, `bg_fp`, `bg_fpr`, and `fdr_at_prevalence`.
+  evaluation. Reports gain `bg_n`, `bg_fp`, `bg_fpr` and, with cross-validation,
+  `cv_bg_fpr` and `fdr_at_prevalence`: the false discovery rate expected at
+  `control$prevalence` from held-out recall and the held-out background
+  false-positive rate `(fp + 1) / (n + 1)`.
 - `search = "exhaustive"` replaces mRMR preselection by Branch-and-Bound over
   all filtered candidates (`search_complete` flags runs stopped by
   `control$max_nodes`).
-- `max_clauses` learns disjunctions of conjunctions (`A & B | C`), emitted as
-  MassQL `OR` conditions or `" ||| "`-joined queries.
+- `max_clauses` learns disjunctions of conjunctions (`A & B | C`).
 - `precursor_range = TRUE` restricts each rule to the class precursor range,
-  emitted as `MS2PREC=<center>:TOLERANCEMZ=<half-width>`.
+  emitted as an `MS2PREC` condition; `to_massql()` gains `precursor_range`.
 - `class_col` selects the label column, and `control` groups advanced settings.
-- `to_massql()` gains `precursor_range`.
 - `tools/massql_parity.py` checks that emitted queries reproduce internal hit
-  counts with upstream `massql`.
+  counts with upstream `massql`. The grouped MIADB MGF now carries `PEPMASS`, so
+  `massql` reads its precursors.
 
 # SpectraToQueries 0.1.0
-
-## Bug fixes & hardening
-
-- Fixed `search_best_conjunction()` to guard empty candidate lists and retain
-  shortest-length ties when the admissible upper bound equals the current best
-  rounded MCC.
-- Fixed `extend_rule_dnf()` to propagate `search_complete`, hoist range-masked
-  hit vectors, apply Boolean absorption, and use the full deterministic
-  tie-breaking order.
-- Fixed `learn_rules()` to ignore `NA` labels when computing precursor ranges,
-  propagate DNF completeness, and avoid repeated per-class masking.
-- Fixed `permute_group_labels()` to permute freely across structure groups
-  (breaking majority ties alphabetically) instead of freezing unique-size
-  groups, and updated `bootstrap_rules()` to drop degenerate 0-positive and
-  all-positive draws as `NA` rather than `0`.
-- Fixed `check_cv_settings()` to validate `control$cv_folds` when
-  `validate = TRUE`, and unified `compute_cv_mcc()` onto
-  `cross_validate_rules()`.
-- Fixed formula annotation edge cases: `Na`/`K` monovalent RDBE terms,
-  empty-InChI and short `/q` layer guards, H-only subformula enumeration,
-  excluding empty subformulas in negative mode, precursor-mass pruning before
-  `outer()`, and dropping non-positive rounded tokens.
-- Fixed `load_background_data()` to preserve finite `precursorMz` values via
-  `coalesce_precursor_mz()` and skip `$SKELETON` extraction, and fixed
-  `to_massql()` to validate `precursor_range` for empty queries and reject
-  half-`NA` rows.
-- Fixed `tools/massql_parity.py` to close output handles, match `BEGIN IONS`
-  case-insensitively, and subtract `bg_fp` when present.
-- Broke all 6 cross-file module cycles into an acyclic 6-layer DAG matching
-  `DESCRIPTION` `Collate` order and removed the duplicate
-  `discover_skeleton_queries()` pipeline.
 
 ## New features
 

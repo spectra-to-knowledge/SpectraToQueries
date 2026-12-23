@@ -68,12 +68,11 @@ queries <- spectra_to_queries(
 knitr::kable(queries, digits = 4)
 ```
 
-On the full bundled dataset (`spectra_to_queries()`), pass `spectra = NULL` (raw
-skeletons) or `spectra = "grouped"` (grouped skeleton classes), or supply a path
-to an `.mgf` file containing a `SKELETON` metadata field. For small libraries (<
-1,000 spectra), registering
-`BiocParallel::register(BiocParallel::SerialParam())` before calling
-`spectra_to_queries()` avoids parallel fork overhead.
+To run on a full library, pass `spectra = NULL` (bundled raw skeletons),
+`spectra = "grouped"` (bundled grouped skeleton classes), or the path to an
+`.mgf` file with a `SKELETON` field. For small libraries (< 1,000 spectra),
+calling `BiocParallel::register(BiocParallel::SerialParam())` first avoids
+parallel fork overhead.
 
 ### Tuning candidate redundancy (`mrmr_redundancy_weight`)
 
@@ -157,7 +156,10 @@ performance. The checked-in tables `data/interim/validation.tsv` and
 When structures are known (`INCHI` or `FORMULA` plus `ADDUCT`),
 `feature_mode = "formula"` annotates each peak with a subformula of its
 precursor ion. Unexplained peaks are dropped, and candidates use exact
-theoretical masses with readable formula labels:
+theoretical masses with readable formula labels. A label is the subformula
+closest in mass within `control$formula_ppm` and `control$formula_dalton`; when
+several fit (for example `C9H12N` and `C6H14O3`, 0.002 Da apart), it is not a
+structural assignment:
 
 ```{r}
 #| label: "formula-mode"

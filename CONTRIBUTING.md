@@ -81,8 +81,8 @@ R CMD build .
 R CMD check --no-manual SpectraToQueries_*.tar.gz
 ```
 
-See [TESTING.md](TESTING.md) for testing conventions, error condition classes,
-and coverage verification (`100%` line coverage enforced in CI).
+See [TESTING.md](TESTING.md) for testing conventions, coverage (`100%` line
+coverage enforced in CI), and the MassQL parity check.
 
 ### Updating roxygen documentation, README, and citations
 

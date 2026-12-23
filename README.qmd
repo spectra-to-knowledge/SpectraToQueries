@@ -116,7 +116,7 @@ SpectraToQueries::spectra_to_queries(
 )
 ```
 
-### Output, MassQL translation, and known behavior
+### Output and MassQL translation
 
 `spectra_to_queries()` returns (and optionally exports as TSV) one row per
 qualifying skeleton class:

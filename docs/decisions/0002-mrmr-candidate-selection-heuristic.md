@@ -3,8 +3,8 @@
 ## Context
 
 Exhaustive search over all combinations of every detected fragment and neutral
-loss per skeleton is intractable. `spectra_to_queries()` uses three pipeline
-heuristics and a consensus peak weighting rule:
+loss per skeleton is intractable. `spectra_to_queries()` relies on four
+heuristics:
 
 1. Redundancy penalty `mrmr_redundancy_weight` (default `0.3`) in forward mRMR
    selection (`select_forward_mrmr_ions()` in `R/select_candidates.R`).
@@ -42,8 +42,9 @@ heuristics and a consensus peak weighting rule:
 
 ## Consequences
 
-- `Corynanthean` reports MCC `0.3288` on the checked-in MIADB reference table
-  (`data/interim/queries.tsv`) under strict improvement filtering.
+- Selection is greedy: the reported rule is the best found among the preselected
+  candidates, not a global optimum (`search = "exhaustive"` removes the
+  preselection).
 - Consensus centroids are deterministic, permutation-invariant, and immune to
   single-linkage m/z drift.
 - Discovery never misses a candidate ion that passes evaluation `intensity_min`.
