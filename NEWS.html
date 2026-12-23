@@ -47,7 +47,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -209,12 +209,10 @@ ul.task-list li input[type="checkbox"] {
   <ul class="collapse">
   <li><a href="#breaking-changes" id="toc-breaking-changes" class="nav-link" data-scroll-target="#breaking-changes">Breaking changes</a></li>
   <li><a href="#validation" id="toc-validation" class="nav-link" data-scroll-target="#validation">Validation</a></li>
-  <li><a href="#bug-fixes-hardening" id="toc-bug-fixes-hardening" class="nav-link" data-scroll-target="#bug-fixes-hardening">Bug fixes &amp; hardening</a></li>
   <li><a href="#new-features" id="toc-new-features" class="nav-link" data-scroll-target="#new-features">New features</a></li>
   </ul></li>
   <li><a href="#spectratoqueries-0.1.0" id="toc-spectratoqueries-0.1.0" class="nav-link" data-scroll-target="#spectratoqueries-0.1.0">SpectraToQueries 0.1.0</a>
   <ul class="collapse">
-  <li><a href="#bug-fixes-hardening-1" id="toc-bug-fixes-hardening-1" class="nav-link" data-scroll-target="#bug-fixes-hardening-1">Bug fixes &amp; hardening</a></li>
   <li><a href="#new-features-1" id="toc-new-features-1" class="nav-link" data-scroll-target="#new-features-1">New features</a></li>
   <li><a href="#breaking-changes-1" id="toc-breaking-changes-1" class="nav-link" data-scroll-target="#breaking-changes-1">Breaking changes</a></li>
   <li><a href="#bug-fixes" id="toc-bug-fixes" class="nav-link" data-scroll-target="#bug-fixes">Bug fixes</a></li>
@@ -242,77 +240,40 @@ ul.task-list li input[type="checkbox"] {
 
 <section id="spectratoqueries-development-version" class="level1">
 <h1>SpectraToQueries (development version)</h1>
-<p>All additions are opt-in. Default queries differ from 0.1.0 only through the neutral-loss window described under “Breaking changes”.</p>
+<p>New options are opt-in. Default queries differ from 0.1.0 only through the neutral-loss window described under “Breaking changes”.</p>
 <section id="breaking-changes" class="level2">
 <h2 class="anchored" data-anchor-id="breaking-changes">Breaking changes</h2>
 <ul>
-<li>Neutral losses now honor <code>ppm</code> when <code>dalton &gt; 0</code>: a loss <code>nl</code> is matched within <code>dalton + nl * ppm / 1e6</code>, like a fragment at that value, and <code>MS2NL</code> conditions carry that window rounded up to 1e-6 Da (previously <code>dalton</code> alone, so <code>ppm</code> was ignored for neutral losses). With the default tolerances this changes the ion combination or MCC of 13 of 21 raw and 11 of 17 grouped MIADB classes; the bundled reference tables are regenerated.</li>
-<li><code>to_massql()</code> no longer merges alternatives that need different windows into one <code>MS2PROD=(a OR b)</code> / <code>MS2NL=(a OR b)</code> condition, which upstream <code>massql</code> matched with the window of the largest m/z for every alternative. Such rules are emitted as separate queries joined by <code>query_sep</code>; <code>OR</code> groups remain when all alternatives share one tolerance (<code>ppm = 0</code>, or <code>dalton = 0</code>).</li>
-<li><code>to_massql()</code> never emits <code>TOLERANCEMZ=0</code>, which matches nothing in upstream <code>massql</code> (open bounds): <code>dalton = 0, ppm = 0</code> now gives <code>TOLERANCEMZ=0.000001</code>, and the <code>MS2PREC</code> window of <code>precursor_range</code> is widened by 1e-6 Da so that both ends of the range match.</li>
+<li>Neutral losses honor <code>ppm</code> when <code>dalton &gt; 0</code>: a loss <code>nl</code> is matched within <code>dalton + nl * ppm / 1e6</code>, like a fragment at that value, and <code>MS2NL</code> conditions carry that window rounded up to 1e-6 Da (previously <code>dalton</code> alone). With the default tolerances this changes the ion combination or MCC of 13 of 21 raw and 11 of 17 grouped MIADB classes; the bundled reference tables are regenerated.</li>
+<li><code>to_massql()</code> emits <code>MS2PROD=(a OR b)</code> / <code>MS2NL=(a OR b)</code> only when all alternatives share one tolerance (<code>ppm = 0</code>, or <code>dalton = 0</code>). Upstream <code>massql</code> applied the window of the largest m/z to every alternative; such rules are now separate queries joined by <code>query_sep</code>.</li>
+<li><code>to_massql()</code> never emits <code>TOLERANCEMZ=0</code>, which matches nothing in upstream <code>massql</code> (open bounds): <code>dalton = 0, ppm = 0</code> gives <code>TOLERANCEMZ=0.000001</code>.</li>
+<li>Peaks with zero intensity no longer count as present when queries are scored, matching upstream <code>massql</code>.</li>
 </ul>
 </section>
 <section id="validation" class="level2">
 <h2 class="anchored" data-anchor-id="validation">Validation</h2>
 <ul>
-<li><p><code>cv_folds</code> adds a pooled out-of-fold <code>cv_mcc</code> from deterministic stratified folds; <code>cv_group</code> names a metadata column whose values stay within one fold. A class is learned on a training fold when it has at least <code>max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))</code> spectra there. Without <code>cv_group</code>, <code>cv_folds</code> now keeps all spectra of one structure in the same fold, as <code>validate = TRUE</code> does (<code>control$cv_grouping = "spectrum"</code> restores replicate-level folds). On raw MIADB this lowers the mean <code>cv_mcc</code> of <code>cv_folds = 5</code> from 0.30 to 0.20.</p></li>
-<li><p><code>spectra_to_queries(validate = TRUE)</code> estimates how queries perform on structures absent from the library and whether they beat chance:</p>
-<ul>
-<li>the same cross-validation, refitting the whole configured pipeline on each training split; without <code>cv_group</code>, all spectra of one structure (InChIKey first block, else InChI main layers, else SMILES) stay in the same fold (<code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>);</li>
-<li>a label-permutation null rerunning the full selection, with labels permuted across all structure groups (majority-label ties broken alphabetically) (<code>perm_p</code>, and Benjamini-Hochberg <code>perm_q</code> across classes);</li>
-<li>group bootstrap percentile intervals of the in-sample MCC of the selected rule (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>; degenerate resamples with zero or all positives yield <code>NA</code> and are omitted from quantiles).</li>
-</ul>
-<p>Cross-validation uses no random numbers; permutation and bootstrap use <code>control$seed</code> and restore the caller’s random number stream.</p></li>
-<li><p><code>report = "full"</code> adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code> (plus mode-specific columns <code>combined_formulas</code>, <code>prec_lo</code> / <code>prec_hi</code>, <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>fdr_at_prevalence</code>, and <code>search_complete</code>).</p></li>
-<li><p>On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean cross-validated MCC of about 0.20; three classes have only three distinct structures. See the vignette and <code>data/interim/validation.tsv</code>.</p></li>
-</ul>
-</section>
-<section id="bug-fixes-hardening" class="level2">
-<h2 class="anchored" data-anchor-id="bug-fixes-hardening">Bug fixes &amp; hardening</h2>
-<ul>
-<li>The grouped MIADB MGF now carries <code>PEPMASS</code>, so upstream <code>massql</code> reads its precursors and <code>mia_spectra_grouped_df</code> stores <code>precursorMz</code> directly (same values as before, previously filled from <code>PRECURSOR_MZ</code> on load).</li>
-<li><code>fdr_at_prevalence</code> is now cross-validated: it combines the held-out recall with the held-out background false-positive rate (new column <code>cv_bg_fpr</code>), estimated as <code>(fp + 1) / (n + 1)</code> so that no observed false positive no longer gives an expected FDR of zero. It is <code>NA</code> without <code>cv_folds</code> or <code>validate = TRUE</code>. It previously used in-sample recall and the in-sample rate on background spectra the rule had been trained against.</li>
-<li>Peaks with zero intensity no longer count as present when queries are scored, matching upstream <code>massql</code>.</li>
-<li>Fixed <code>search_best_conjunction()</code> to guard empty candidate lists and retain shortest-length ties when the admissible upper bound equals the current best rounded MCC.</li>
-<li>Fixed <code>extend_rule_dnf()</code> to propagate <code>search_complete</code>, hoist range-masked hit vectors, apply Boolean absorption, and use the full deterministic tie-breaking order.</li>
-<li>Fixed <code>learn_rules()</code> to ignore <code>NA</code> labels when computing precursor ranges, propagate DNF completeness, and avoid repeated per-class masking.</li>
-<li>Fixed <code>permute_group_labels()</code> to permute freely across structure groups (breaking majority ties alphabetically) instead of freezing unique-size groups, and updated <code>bootstrap_rules()</code> to drop degenerate 0-positive and all-positive draws as <code>NA</code> rather than <code>0</code>.</li>
-<li>Fixed <code>check_cv_settings()</code> to validate <code>control$cv_folds</code> when <code>validate = TRUE</code>, and unified <code>compute_cv_mcc()</code> onto <code>cross_validate_rules()</code>.</li>
-<li>Fixed formula annotation edge cases: <code>Na</code>/<code>K</code> monovalent RDBE terms, empty-InChI and short <code>/q</code> layer guards, H-only subformula enumeration, excluding empty subformulas in negative mode, precursor-mass pruning before <code>outer()</code>, and dropping non-positive rounded tokens.</li>
-<li>Fixed <code>load_background_data()</code> to preserve finite <code>precursorMz</code> values via <code>coalesce_precursor_mz()</code> and skip <code>$SKELETON</code> extraction, and fixed <code>to_massql()</code> to validate <code>precursor_range</code> for empty queries and reject half-<code>NA</code> rows.</li>
-<li>Fixed <code>tools/massql_parity.py</code> to close output handles, match <code>BEGIN IONS</code> case-insensitively, and subtract <code>bg_fp</code> when present.</li>
-<li>Broke all 6 cross-file module cycles into an acyclic 6-layer DAG matching <code>DESCRIPTION</code> <code>Collate</code> order and removed the duplicate <code>discover_skeleton_queries()</code> pipeline.</li>
+<li><code>cv_folds</code> adds <code>cv_mcc</code>, a pooled out-of-fold MCC. The whole pipeline is refit on each training split, folds are deterministic, and all spectra of one structure (InChIKey first block, else InChI main layers, else SMILES) or of one <code>cv_group</code> value stay in the same fold.</li>
+<li><code>validate = TRUE</code> adds to that a label-permutation test across structure groups (<code>perm_p</code>, Benjamini-Hochberg <code>perm_q</code>) and group bootstrap intervals of the in-sample MCC (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>), seeded by <code>control$seed</code> without touching the caller’s random number stream.</li>
+<li><code>report = "full"</code> adds <code>n_pos</code>, <code>n_structures</code>, confusion counts, <code>precision</code>, and <code>recall</code>, plus the columns of the enabled options.</li>
+<li>On raw MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean cross-validated MCC of about 0.20 (0.30 when replicate spectra of one structure are split across folds). See the vignette and <code>data/interim/validation.tsv</code>.</li>
 </ul>
 </section>
 <section id="new-features" class="level2">
 <h2 class="anchored" data-anchor-id="new-features">New features</h2>
 <ul>
 <li><code>feature_mode = "formula"</code> annotates each peak with a subformula of its precursor ion (from <code>INCHI</code> or <code>FORMULA</code> plus <code>ADDUCT</code>, checked against <code>precursorMz</code>), drops unexplained peaks, and builds candidates from theoretical fragment and loss masses; reports gain <code>combined_formulas</code>.</li>
-<li><code>background</code> adds non-target spectra as negatives during learning and evaluation, and reports <code>bg_n</code>, <code>bg_fp</code>, <code>bg_fpr</code>, and <code>fdr_at_prevalence</code>.</li>
+<li><code>background</code> adds non-target spectra as negatives during learning and evaluation. Reports gain <code>bg_n</code>, <code>bg_fp</code>, <code>bg_fpr</code> and, with cross-validation, <code>cv_bg_fpr</code> and <code>fdr_at_prevalence</code>: the false discovery rate expected at <code>control$prevalence</code> from held-out recall and the held-out background false-positive rate <code>(fp + 1) / (n + 1)</code>.</li>
 <li><code>search = "exhaustive"</code> replaces mRMR preselection by Branch-and-Bound over all filtered candidates (<code>search_complete</code> flags runs stopped by <code>control$max_nodes</code>).</li>
-<li><code>max_clauses</code> learns disjunctions of conjunctions (<code>A &amp; B | C</code>), emitted as MassQL <code>OR</code> conditions or <code>" ||| "</code>-joined queries.</li>
-<li><code>precursor_range = TRUE</code> restricts each rule to the class precursor range, emitted as <code>MS2PREC=&lt;center&gt;:TOLERANCEMZ=&lt;half-width&gt;</code>.</li>
+<li><code>max_clauses</code> learns disjunctions of conjunctions (<code>A &amp; B | C</code>).</li>
+<li><code>precursor_range = TRUE</code> restricts each rule to the class precursor range, emitted as an <code>MS2PREC</code> condition; <code>to_massql()</code> gains <code>precursor_range</code>.</li>
 <li><code>class_col</code> selects the label column, and <code>control</code> groups advanced settings.</li>
-<li><code>to_massql()</code> gains <code>precursor_range</code>.</li>
-<li><code>tools/massql_parity.py</code> checks that emitted queries reproduce internal hit counts with upstream <code>massql</code>.</li>
+<li><code>tools/massql_parity.py</code> checks that emitted queries reproduce internal hit counts with upstream <code>massql</code>. The grouped MIADB MGF now carries <code>PEPMASS</code>, so <code>massql</code> reads its precursors.</li>
 </ul>
 </section>
 </section>
 <section id="spectratoqueries-0.1.0" class="level1">
 <h1>SpectraToQueries 0.1.0</h1>
-<section id="bug-fixes-hardening-1" class="level2">
-<h2 class="anchored" data-anchor-id="bug-fixes-hardening-1">Bug fixes &amp; hardening</h2>
-<ul>
-<li>Fixed <code>search_best_conjunction()</code> to guard empty candidate lists and retain shortest-length ties when the admissible upper bound equals the current best rounded MCC.</li>
-<li>Fixed <code>extend_rule_dnf()</code> to propagate <code>search_complete</code>, hoist range-masked hit vectors, apply Boolean absorption, and use the full deterministic tie-breaking order.</li>
-<li>Fixed <code>learn_rules()</code> to ignore <code>NA</code> labels when computing precursor ranges, propagate DNF completeness, and avoid repeated per-class masking.</li>
-<li>Fixed <code>permute_group_labels()</code> to permute freely across structure groups (breaking majority ties alphabetically) instead of freezing unique-size groups, and updated <code>bootstrap_rules()</code> to drop degenerate 0-positive and all-positive draws as <code>NA</code> rather than <code>0</code>.</li>
-<li>Fixed <code>check_cv_settings()</code> to validate <code>control$cv_folds</code> when <code>validate = TRUE</code>, and unified <code>compute_cv_mcc()</code> onto <code>cross_validate_rules()</code>.</li>
-<li>Fixed formula annotation edge cases: <code>Na</code>/<code>K</code> monovalent RDBE terms, empty-InChI and short <code>/q</code> layer guards, H-only subformula enumeration, excluding empty subformulas in negative mode, precursor-mass pruning before <code>outer()</code>, and dropping non-positive rounded tokens.</li>
-<li>Fixed <code>load_background_data()</code> to preserve finite <code>precursorMz</code> values via <code>coalesce_precursor_mz()</code> and skip <code>$SKELETON</code> extraction, and fixed <code>to_massql()</code> to validate <code>precursor_range</code> for empty queries and reject half-<code>NA</code> rows.</li>
-<li>Fixed <code>tools/massql_parity.py</code> to close output handles, match <code>BEGIN IONS</code> case-insensitively, and subtract <code>bg_fp</code> when present.</li>
-<li>Broke all 6 cross-file module cycles into an acyclic 6-layer DAG matching <code>DESCRIPTION</code> <code>Collate</code> order and removed the duplicate <code>discover_skeleton_queries()</code> pipeline.</li>
-</ul>
-</section>
 <section id="new-features-1" class="level2">
 <h2 class="anchored" data-anchor-id="new-features-1">New features</h2>
 <ul>
