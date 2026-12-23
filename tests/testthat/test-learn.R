@@ -261,6 +261,40 @@ testthat::test_that("extend_rule_dnf stops without strict improvement", {
     p
   )
   testthat::expect_identical(none$clauses, list("100_frag"))
+  # A clause that adds one true and one false positive does not improve MCC
+  labels <- rep(c("A", "B"), each = 4L)
+  hits <- list(
+    "100_frag" = c(TRUE, TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE),
+    "200_frag" = c(FALSE, FALSE, TRUE, FALSE, FALSE, TRUE, FALSE, FALSE)
+  )
+  flat <- extend_rule_dnf(
+    "A",
+    list("100_frag"),
+    "200_frag",
+    labels,
+    hits,
+    rep(TRUE, 8L),
+    p
+  )
+  testthat::expect_identical(flat$clauses, list("100_frag"))
+  testthat::expect_equal(flat$mcc, 0.2582)
+  # Unlabeled spectra matched by the rule are not false positives
+  labels_na <- c(labels, NA, NA)
+  hits_na <- list(
+    "100_frag" = c(TRUE, TRUE, rep(FALSE, 6L), TRUE, TRUE),
+    "200_frag" = c(FALSE, FALSE, TRUE, FALSE, TRUE, rep(FALSE, 5L))
+  )
+  unlabeled <- extend_rule_dnf(
+    "A",
+    list("100_frag"),
+    "200_frag",
+    labels_na,
+    hits_na,
+    rep(TRUE, 10L),
+    p
+  )
+  testthat::expect_identical(unlabeled$clauses, list("100_frag"))
+  testthat::expect_equal(unlabeled$mcc, 0.5774)
 })
 
 testthat::test_that("learn_conjunctions drops background and filters groups", {

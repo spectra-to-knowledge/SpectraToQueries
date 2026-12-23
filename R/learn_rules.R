@@ -324,11 +324,12 @@ extend_rule_dnf <- function(s, clauses, cands, labels, hits, mask, p) {
       mask
   }
   is_pos <- !is.na(labels) & labels == s
+  is_neg <- !is.na(labels) & labels != s
   n_pos <- sum(is_pos)
   n_total <- sum(!is.na(labels))
   cur <- rule_vec(clauses)
   cur_mcc <- round(
-    calc_mcc_vec(sum(cur & is_pos), sum(cur & !is_pos), n_pos, n_total),
+    calc_mcc_vec(sum(cur & is_pos), sum(cur & is_neg), n_pos, n_total),
     p$decimals
   )
   masked_hits <- if (all(mask)) {
