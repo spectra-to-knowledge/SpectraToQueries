@@ -30,12 +30,12 @@ from unfactorable disjunctions (default \code{" ||| "}, the GNPS/MassQL batch
 separator), or \code{NULL} to return a \code{list} of character vectors of standalone
 MassQL queries.}
 
-\item{precursor_range}{Optional precursor m/z range restricting every
-query, emitted as \code{MS2PREC=(lo + hi) / 2:TOLERANCEMZ=(hi - lo) / 2}
-(MassQL excludes the two bounds): either a numeric vector \code{c(lo, hi)}
-applied to all queries, or a two-column numeric matrix with one row per
-query (rows containing \code{NA} add no condition). Default is \code{NULL} (no
-precursor condition).}
+\item{precursor_range}{Optional closed precursor m/z range restricting
+every query, emitted as an \code{MS2PREC} condition centered on the range with
+\code{TOLERANCEMZ} set to its half-width plus 1e-6 Da (MassQL bounds are open):
+either a numeric vector \code{c(lo, hi)} applied to all queries, or a
+two-column numeric matrix with one row per query (rows containing \code{NA}
+add no condition). Default is \code{NULL} (no precursor condition).}
 }
 \value{
 Character vector of MassQL query strings, or when \code{query_sep = NULL}
@@ -54,35 +54,30 @@ tighter). Malformed tokens raise an error of class \code{stq_input_error}.
 
 MassQL uses \code{TOLERANCEPPM} and ignores \code{TOLERANCEMZ} when both are given,
 and defaults to 0.1 Da when neither is given, so one tolerance modifier is
-emitted per condition:
+emitted per condition, for \code{MS2PROD} and \code{MS2NL} alike:
 \itemize{
-\item \code{dalton > 0}: \code{TOLERANCEMZ} = \code{dalton + max(mz) * ppm / 1e6} rounded up
-to 1e-6 Da for \code{MS2PROD}, and \code{dalton} for \code{MS2NL};
-\item \code{dalton == 0}, \code{ppm > 0}: \code{TOLERANCEPPM} = \code{ppm};
-\item \code{dalton == 0}, \code{ppm == 0}: \code{TOLERANCEMZ=0}.
+\item \code{dalton > 0}, or \code{dalton == 0} and \code{ppm == 0}: \code{TOLERANCEMZ} =
+\code{dalton + mz * ppm / 1e6} rounded up to 1e-6 Da (at least 1e-6 Da);
+\item \code{dalton == 0}, \code{ppm > 0}: \code{TOLERANCEPPM} = \code{ppm}.
 }
 
-\code{\link[=spectra_to_queries]{spectra_to_queries()}} computes MCC with the same windows (for \code{MS2NL},
-\code{dalton}, or \code{nl * ppm / 1e6} when \code{dalton == 0}), ignores peaks without
-positive intensity as MassQL does, and filters peaks with relative
-intensity \verb{>= intensity_min} when \code{intensity_min > 0}, matching the
-emitted \verb{INTENSITYPERCENT=} qualifier. Remaining boundary differences from
-upstream \code{massql} (2026.3.14):
-\itemize{
-\item Both \code{MS2PROD} and \code{MS2NL} use strict open m/z bounds (\code{>} and \code{<}) in
-MassQL where the pipeline uses closed bounds (\code{<=}); consequently,
-\code{TOLERANCEMZ=0} (\code{dalton == 0}, \code{ppm == 0}) matches no peaks in MassQL.
-\item When \code{dalton > 0}, \code{MS2PROD} \code{TOLERANCEMZ} is rounded up to 1e-6 Da
-and \code{OR} groups use the window of their largest m/z.
-}
+\code{\link[=spectra_to_queries]{spectra_to_queries()}} computes MCC with the same windows (MassQL applies
+the \code{MS2NL} tolerance to the loss value), ignores peaks without positive
+intensity as MassQL does, and filters peaks with relative intensity
+\verb{>= intensity_min} when \code{intensity_min > 0}, matching the emitted
+\verb{INTENSITYPERCENT=} qualifier. One boundary difference from upstream
+\code{massql} (2026.3.14) remains: MassQL uses open m/z bounds (\code{>} and \code{<})
+where the pipeline uses closed bounds (\code{<=}), which is why \code{TOLERANCEMZ}
+is rounded up to the next 1e-6 Da.
 
 Expressions are expanded to disjunctive normal form and absorbed
 (\code{A | (A & B) = A}). When all clauses share a common conjunction and differ
-by one ion of the same type, one \verb{MS2PROD=(a OR b)} or \verb{MS2NL=(a OR b)}
-condition is emitted. Otherwise one standalone MassQL query per clause is
-generated and joined using \code{query_sep} (default \code{" ||| "}, the GNPS/MassQL
-batch query separator), or returned as a character vector of individual
-queries inside a \code{list} when \code{query_sep = NULL}.
+by one ion of the same type, and these ions take the same tolerance
+modifier, one \verb{MS2PROD=(a OR b)} or \verb{MS2NL=(a OR b)} condition is emitted.
+Otherwise one standalone MassQL query per clause is generated and joined
+using \code{query_sep} (default \code{" ||| "}, the GNPS/MassQL batch query
+separator), or returned as a character vector of individual queries inside
+a \code{list} when \code{query_sep = NULL}.
 }
 \examples{
 to_massql("108.0804_frag & 241.095_nl", dalton = 0.01, ppm = 30)

@@ -936,6 +936,10 @@ testthat::test_that("neutral-loss hits use the tolerance emitted to MassQL", {
   ok <- rep(TRUE, 4L)
   testthat::expect_identical(
     precompute_ion_hits("100_nl", all_mz, prec, ok, dalton = 0.01, ppm = 30),
+    list("100_nl" = c(TRUE, TRUE, TRUE, TRUE))
+  )
+  testthat::expect_identical(
+    precompute_ion_hits("100_nl", all_mz, prec, ok, dalton = 0.01, ppm = 0),
     list("100_nl" = c(FALSE, TRUE, TRUE, TRUE))
   )
   testthat::expect_identical(
@@ -944,7 +948,7 @@ testthat::test_that("neutral-loss hits use the tolerance emitted to MassQL", {
   )
   testthat::expect_identical(
     to_massql("100_nl", dalton = 0.01, ppm = 30),
-    "QUERY scaninfo(MS2DATA) WHERE MS2NL=100:TOLERANCEMZ=0.01"
+    "QUERY scaninfo(MS2DATA) WHERE MS2NL=100:TOLERANCEMZ=0.013"
   )
 })
 

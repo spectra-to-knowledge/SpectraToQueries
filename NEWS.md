@@ -1,8 +1,25 @@
 # SpectraToQueries (development version)
 
-All additions are opt-in: with default arguments, `spectra_to_queries()` returns
-the same queries as without them (the bundled reference tables are
-byte-identical).
+All additions are opt-in. Default queries differ from 0.1.0 only through the
+neutral-loss window described under "Breaking changes".
+
+## Breaking changes
+
+- Neutral losses now honor `ppm` when `dalton > 0`: a loss `nl` is matched
+  within `dalton + nl * ppm / 1e6`, like a fragment at that value, and `MS2NL`
+  conditions carry that window rounded up to 1e-6 Da (previously `dalton` alone,
+  so `ppm` was ignored for neutral losses). With the default tolerances this
+  changes the ion combination or MCC of 13 of 21 raw and 11 of 17 grouped MIADB
+  classes; the bundled reference tables are regenerated.
+- `to_massql()` no longer merges alternatives that need different windows into
+  one `MS2PROD=(a OR b)` / `MS2NL=(a OR b)` condition, which upstream `massql`
+  matched with the window of the largest m/z for every alternative. Such rules
+  are emitted as separate queries joined by `query_sep`; `OR` groups remain when
+  all alternatives share one tolerance (`ppm = 0`, or `dalton = 0`).
+- `to_massql()` never emits `TOLERANCEMZ=0`, which matches nothing in upstream
+  `massql` (open bounds): `dalton = 0, ppm = 0` now gives
+  `TOLERANCEMZ=0.000001`, and the `MS2PREC` window of `precursor_range` is
+  widened by 1e-6 Da so that both ends of the range match.
 
 ## Validation
 
@@ -13,7 +30,7 @@ byte-identical).
   `cv_group`, `cv_folds` now keeps all spectra of one structure in the same
   fold, as `validate = TRUE` does (`control$cv_grouping = "spectrum"` restores
   replicate-level folds). On raw MIADB this lowers the mean `cv_mcc` of
-  `cv_folds = 5` from 0.31 to 0.17.
+  `cv_folds = 5` from 0.30 to 0.20.
 
 - `spectra_to_queries(validate = TRUE)` estimates how queries perform on
   structures absent from the library and whether they beat chance:
@@ -37,8 +54,8 @@ byte-identical).
   `search_complete`).
 
 - On MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean
-  cross-validated MCC of about 0.17; several classes have only two or three
-  distinct structures. See the vignette and `data/interim/validation.tsv`.
+  cross-validated MCC of about 0.20; three classes have only three distinct
+  structures. See the vignette and `data/interim/validation.tsv`.
 
 ## Bug fixes & hardening
 

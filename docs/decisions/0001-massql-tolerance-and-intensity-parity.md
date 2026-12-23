@@ -19,14 +19,20 @@ queries run in upstream `massql`:
 ## Decision
 
 - **Single tolerance modifier per MassQL condition**
-  (`format_massql_tolerance()` in `R/to_massql.R`): emit `:TOLERANCEMZ=` when
-  `dalton > 0` (`dalton` on `MS2NL`;
-  `max(1e-6, ceiling(mz_tolerance(max(mz), dalton, ppm) * 1e6) / 1e6)` on
-  `MS2PROD`), `:TOLERANCEPPM=ppm` when `dalton == 0 && ppm > 0`, and
-  `:TOLERANCEMZ=0` when both are zero.
-- **Matching internal neutral-loss evaluation** (`nl_tolerance()` in
-  `R/input_checks.R`): evaluate `MS2NL` with `dalton` when `dalton > 0`, else
-  `nl * ppm / 1e6`.
+  (`format_massql_tolerance()` in `R/to_massql.R`), identical for `MS2PROD` and
+  `MS2NL`: `:TOLERANCEPPM=ppm` when `dalton == 0 && ppm > 0`, otherwise
+  `:TOLERANCEMZ=` with `mz_tolerance(mz, dalton, ppm)` rounded up to `1e-6` Da.
+  The value is at least `1e-6` Da, also when `dalton` and `ppm` are both zero,
+  because `massql` bounds are open and `TOLERANCEMZ=0` matches nothing.
+- **Matching internal neutral-loss evaluation** (`match_nl_hits()` in
+  `R/query_hits.R`): a loss `nl` is matched within `dalton + nl * ppm / 1e6`,
+  the same window as a fragment at that value, so `ppm` is honored whether or
+  not `dalton` is zero.
+- **`OR` groups share one tolerance** (`try_factor_single_or_clause()`):
+  `massql` applies one `TOLERANCEMZ` to every alternative of `MS2PROD=(a OR b)`,
+  so clauses are factored into an `OR` group only when their alternatives take
+  the same modifier (`ppm == 0`, or `dalton == 0`). Otherwise each clause is
+  emitted as its own query with its own windows.
 - **Closed `INTENSITYPERCENT=` parity** (`prepare_query_data()` in
   `R/query_hits.R`): keep peaks with `100 * (int_v / max_int) >= intensity_min`
   when `intensity_min > 0`.
@@ -35,9 +41,9 @@ queries run in upstream `massql`:
   `query_sep = NULL`.
 - **Positive intensities only** (`prepare_query_data()`): peaks with zero
   intensity are not matched, as in `massql`.
-- **Documented upstream differences**: open vs. closed m/z bounds (`>` / `<` in
-  `massql` 2026.3.14 vs. `<=` here) and the `1e-6` Da ceiling and `OR`-group
-  max-m/z window on `MS2PROD` remain documented in `?to_massql`.
+- **Documented upstream difference**: open vs. closed m/z bounds (`>` / `<` in
+  `massql` 2026.3.14 vs. `<=` here), which the `1e-6` Da ceiling on
+  `TOLERANCEMZ` absorbs, remains documented in `?to_massql`.
 
 ## Consequences
 
@@ -47,7 +53,15 @@ queries run in upstream `massql`:
 
 ## Alternatives Rejected
 
+- Evaluating `MS2NL` with `dalton` alone when `dalton > 0`: reproducible by the
+  emitted query, but it silently dropped the `ppm` argument for neutral losses,
+  giving them a narrower window than fragments of the same m/z.
+
+- One `OR` group with the window of its largest m/z: the smaller alternatives
+  were matched by `massql` with a wider window than the one used to compute MCC.
+
 - Keeping `(precursor_mz - nl) * ppm / 1e6` for `MS2NL`: broke reproducibility
   of reported MCC under emitted `MS2NL` queries.
+
 - Emitting `INTENSITYPERCENT>` in `to_massql()`: `massql` rejects or differs on
   qualifier syntax across versions; `INTENSITYPERCENT=` is canonical.

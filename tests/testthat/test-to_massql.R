@@ -110,7 +110,7 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
     paste0(
       "QUERY scaninfo(MS2DATA) WHERE ",
       "MS2PROD=100:TOLERANCEMZ=0.013:INTENSITYPERCENT=5 AND ",
-      "MS2NL=50:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"
+      "MS2NL=50:TOLERANCEMZ=0.0115:INTENSITYPERCENT=5"
     )
   )
   testthat::expect_identical(
@@ -127,7 +127,7 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
   )
   testthat::expect_identical(
     to_massql("100_frag", dalton = 0, ppm = 0),
-    "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0"
+    "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.000001"
   )
   testthat::expect_identical(
     to_massql(list(c("200_frag", "100_frag")), dalton = 0.02, ppm = 10),
@@ -141,10 +141,14 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
     to_massql(list("100_frag & 50_nl"), dalton = 0.01, ppm = 30),
     to_massql(list(c("100_frag", "50_nl")), dalton = 0.01, ppm = 30)
   )
+  # Alternatives with different windows cannot share one OR condition
   expected_or_prod <- paste0(
     "QUERY scaninfo(MS2DATA) WHERE ",
     "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
-    "MS2PROD=(200 OR 300):TOLERANCEMZ=0.019"
+    "MS2PROD=200:TOLERANCEMZ=0.016 ||| ",
+    "QUERY scaninfo(MS2DATA) WHERE ",
+    "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
+    "MS2PROD=300:TOLERANCEMZ=0.019"
   )
   testthat::expect_identical(
     to_massql("100_frag & (200_frag | 300_frag)", dalton = 0.01, ppm = 30),
@@ -155,11 +159,11 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
     expected_or_prod
   )
   testthat::expect_identical(
-    to_massql("100_frag & (50_nl | 60_nl)", dalton = 0.01, ppm = 30),
+    to_massql("100_frag & (50_nl | 60_nl)", dalton = 0, ppm = 30),
     paste0(
       "QUERY scaninfo(MS2DATA) WHERE ",
-      "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
-      "MS2NL=(50 OR 60):TOLERANCEMZ=0.01"
+      "MS2PROD=100:TOLERANCEPPM=30 AND ",
+      "MS2NL=(50 OR 60):TOLERANCEPPM=30"
     )
   )
   testthat::expect_identical(
@@ -199,7 +203,7 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
       "QUERY scaninfo(MS2DATA) WHERE ",
       "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
       "MS2PROD=200:TOLERANCEMZ=0.016 AND ",
-      "MS2NL=50:TOLERANCEMZ=0.01 ||| ",
+      "MS2NL=50:TOLERANCEMZ=0.0115 ||| ",
       "QUERY scaninfo(MS2DATA) WHERE ",
       "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
       "MS2PROD=300:TOLERANCEMZ=0.019"
@@ -212,7 +216,7 @@ testthat::test_that("to_massql distributes, absorbs, and formats queries", {
       "MS2PROD=100:TOLERANCEMZ=0.013 AND ",
       "MS2PROD=200:TOLERANCEMZ=0.016 ||| ",
       "QUERY scaninfo(MS2DATA) WHERE ",
-      "MS2NL=50:TOLERANCEMZ=0.01"
+      "MS2NL=50:TOLERANCEMZ=0.0115"
     )
   )
 

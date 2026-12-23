@@ -85,8 +85,8 @@ absolute negative-class \code{phi} correlation penalty during forward mRMR
 candidate selection (\code{score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi}). Set to \code{0} to disable redundancy penalization. Default is
 \code{0.3} (empirical heuristic from Szwarc et al. 2025); on MIADB, weights in
 \verb{[0.1, 0.3]} give nearly identical, parsimonious queries, whereas \code{0}
-trades ~0.01 higher mean MCC for slightly more ions and weights \verb{>= 0.5}
-lower grouped mean MCC.}
+raises the raw mean in-sample MCC by about 0.015 but lowers the grouped
+one by about 0.01, as do weights \verb{>= 0.5}.}
 
 \item{verbose}{Logical scalar; if \code{TRUE}, prints pipeline progress messages.
 Default is \code{FALSE}.}
@@ -211,9 +211,8 @@ yields a superset relative to step 2 when \code{intensity_min > 0}.
 spectra normalized to each raw spectrum's base peak (keeping peaks with
 relative intensity \verb{>= intensity_min} when \code{intensity_min > 0}),
 matching MassQL \verb{INTENSITYPERCENT=}. A neutral loss \code{nl} matches a peak
-within \code{dalton} (or \code{nl * ppm / 1e6} when \code{dalton == 0}) of
-\code{precursor_mz - nl > 0}, the window of the emitted MassQL \code{MS2NL}
-condition.
+within \code{dalton + nl * ppm / 1e6} of \code{precursor_mz - nl > 0}, the window
+of the emitted MassQL \code{MS2NL} condition.
 \item Selects up to \code{ions_max} candidate ions per skeleton using greedy
 hitting-set pruning on 100\%-recall ions followed by forward conjunctive
 MCC selection with negative-class \code{phi} correlation penalty weighted by
@@ -256,7 +255,7 @@ annotation, \code{search = "exhaustive"} removes the heuristic candidate
 preselection (at a cost that grows quickly with \code{ions_max}),
 \code{max_clauses > 1} allows disjunctions of conjunctions, and
 \code{precursor_range = TRUE} adds a precursor m/z window. All are off by
-default; outputs with default arguments are unchanged.
+default.
 }
 \examples{
 df <- data.frame(

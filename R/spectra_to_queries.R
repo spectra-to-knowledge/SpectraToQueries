@@ -141,9 +141,8 @@ prepare_library_spectra <- function(spectra_obj) {
 #'    spectra normalized to each raw spectrum's base peak (keeping peaks with
 #'    relative intensity `>= intensity_min` when `intensity_min > 0`),
 #'    matching MassQL `INTENSITYPERCENT=`. A neutral loss `nl` matches a peak
-#'    within `dalton` (or `nl * ppm / 1e6` when `dalton == 0`) of
-#'    `precursor_mz - nl > 0`, the window of the emitted MassQL `MS2NL`
-#'    condition.
+#'    within `dalton + nl * ppm / 1e6` of `precursor_mz - nl > 0`, the window
+#'    of the emitted MassQL `MS2NL` condition.
 #' 3. Selects up to `ions_max` candidate ions per skeleton using greedy
 #'    hitting-set pruning on 100%-recall ions followed by forward conjunctive
 #'    MCC selection with negative-class `phi` correlation penalty weighted by
@@ -185,7 +184,7 @@ prepare_library_spectra <- function(spectra_obj) {
 #' preselection (at a cost that grows quickly with `ions_max`),
 #' `max_clauses > 1` allows disjunctions of conjunctions, and
 #' `precursor_range = TRUE` adds a precursor m/z window. All are off by
-#' default; outputs with default arguments are unchanged.
+#' default.
 #'
 #' @param spectra A [Spectra::Spectra] object, a portable `data.frame` (such as
 #'   [mia_spectra_df] or [mia_spectra_grouped_df]), or a file path to an MGF
@@ -226,8 +225,8 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   mean_abs_phi`). Set to `0` to disable redundancy penalization. Default is
 #'   `0.3` (empirical heuristic from Szwarc et al. 2025); on MIADB, weights in
 #'   `[0.1, 0.3]` give nearly identical, parsimonious queries, whereas `0`
-#'   trades ~0.01 higher mean MCC for slightly more ions and weights `>= 0.5`
-#'   lower grouped mean MCC.
+#'   raises the raw mean in-sample MCC by about 0.015 but lowers the grouped
+#'   one by about 0.01, as do weights `>= 0.5`.
 #' @param verbose Logical scalar; if `TRUE`, prints pipeline progress messages.
 #'   Default is `FALSE`.
 #' @param cv_folds Optional integer scalar (`>= 2`) enabling deterministic

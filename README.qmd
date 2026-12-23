@@ -174,7 +174,7 @@ SpectraToQueries::spectra_to_queries(export = NULL, validate = TRUE)
 ```
 
 On the raw MIADB library, the default queries average an in-sample MCC of 0.69
-but a cross-validated MCC of 0.17 (`data/interim/validation.tsv`).
+but a cross-validated MCC of 0.20 (`data/interim/validation.tsv`).
 
 Opt-in options:
 
@@ -185,7 +185,7 @@ Opt-in options:
 - `max_clauses`: disjunctive rules.
 - `search = "exhaustive"`: no heuristic candidate preselection.
 
-Default arguments reproduce the 0.1.0 queries.
+Default arguments reproduce `data/interim/queries.tsv`.
 
 ### Example data
 

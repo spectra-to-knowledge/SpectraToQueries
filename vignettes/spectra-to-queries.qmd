@@ -31,8 +31,8 @@ For each chemical class (`SKELETON`) with at least `n_skel_min` spectra,
 2. **Centroid evaluation on unprocessed spectra**: Candidate fragment and
    neutral-loss centroids are matched against the input spectra after
    `intensity_min` filtering only, requiring `precursor_mz - nl > 0`. Neutral
-   losses use the MassQL `MS2NL` window (`dalton`, or `nl * ppm / 1e6` when
-   `dalton == 0`), so each reported MCC is reproducible by its query.
+   losses use the MassQL `MS2NL` window (`dalton + nl * ppm / 1e6`, on the loss
+   value), so each reported MCC is reproducible by its query.
 3. **Candidate ion selection (hitting set + mRMR)**: Exact duplicate hit
    profiles are collapsed. Ions with 100% recall on the target skeleton are
    pruned via a greedy hitting-set cover of false-positive spectra, and
@@ -80,8 +80,8 @@ to an `.mgf` file containing a `SKELETON` metadata field. For small libraries (<
 `mrmr_redundancy_weight` (default `0.3`) penalizes candidate ions whose
 false-positive profiles correlate on negative spectra. On the bundled MIADB
 datasets, weights in `[0.1, 0.3]` yield nearly identical, parsimonious queries,
-while `0` disables the penalty (trading ~0.01 higher mean MCC for slightly more
-ions per query):
+while `0` disables the penalty (mean in-sample MCC about 0.015 higher on the raw
+library and about 0.01 lower on the grouped one):
 
 ```{r}
 #| label: "mrmr-weight"
@@ -146,7 +146,7 @@ knitr::kable(
 ```
 
 On the full raw MIADB library, the 21 default queries average an in-sample MCC
-of 0.69 but a cross-validated MCC of about 0.17. Only the classes with conserved
+of 0.69 but a cross-validated MCC of about 0.20. Only the classes with conserved
 core fragments and several distinct structures keep useful out-of-sample
 performance. The checked-in tables `data/interim/validation.tsv` and
 `data/interim/validation-grouped.tsv` contain the full results (`n_perm = 99`,

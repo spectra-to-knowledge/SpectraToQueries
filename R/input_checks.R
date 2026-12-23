@@ -153,18 +153,11 @@ validate_stq_inputs <- function(
   invisible(TRUE)
 }
 
-#' @title Compute fragment m/z tolerance window in Dalton
+#' @title Compute fragment m/z or neutral-loss tolerance window in Dalton
 #' @keywords internal
 #' @noRd
 mz_tolerance <- function(mz, dalton, ppm) {
   dalton + mz * (ppm / 1e6)
-}
-
-#' @title Compute neutral-loss tolerance window in Dalton
-#' @keywords internal
-#' @noRd
-nl_tolerance <- function(nl, dalton, ppm) {
-  if (dalton > 0) rep(dalton, length(nl)) else nl * (ppm / 1e6)
 }
 
 #' @title Normalize skeleton labels (trim whitespace, replace '+' with '.')

@@ -174,42 +174,28 @@ parse_massql_dnf <- function(q) {
   clauses
 }
 
-#' @title Format MassQL tolerance and intensity qualifier suffix
+#' @title Format MassQL tolerance and intensity qualifier suffixes
+#' @return One suffix per element of `mzs`.
 #' @keywords internal
 #' @noRd
-format_massql_tolerance <- function(
-  mzs,
-  dalton,
-  ppm,
-  int_mod,
-  is_nl = FALSE
-) {
+format_massql_tolerance <- function(mzs, dalton, ppm, int_mod) {
   if (dalton == 0 && ppm > 0) {
-    return(paste0(":TOLERANCEPPM=", fmt_num(ppm), int_mod))
+    return(rep(paste0(":TOLERANCEPPM=", fmt_num(ppm), int_mod), length(mzs)))
   }
-  if (dalton == 0) {
-    return(paste0(":TOLERANCEMZ=0", int_mod))
-  }
-  eff_da <- if (is_nl) {
-    dalton
-  } else {
-    # Round up to massql_tol_step_da so the emitted window strictly contains
-    # the match window; snap only within IEEE-754 rounding noise of an exact
-    # multiple, and floor at massql_tol_step_da so tiny positive dalton > 0
-    # never rounds down to 0.
-    scaled <- mz_tolerance(max(mzs), dalton, ppm) / massql_tol_step_da
-    nearest <- round(scaled)
-    tol_steps <- if (
-      abs(scaled - nearest) <=
-        massql_tol_eps_ulps * .Machine$double.eps * max(1, abs(scaled))
-    ) {
-      nearest
-    } else {
-      ceiling(scaled)
-    }
-    max(massql_tol_step_da, tol_steps * massql_tol_step_da)
-  }
-  paste0(":TOLERANCEMZ=", fmt_num(eff_da), int_mod)
+  # Round up to massql_tol_step_da so the emitted window strictly contains
+  # the match window; snap only within IEEE-754 rounding noise of an exact
+  # multiple, and floor at massql_tol_step_da because MassQL bounds are open:
+  # a zero tolerance would match nothing.
+  scaled <- mz_tolerance(mzs, dalton, ppm) / massql_tol_step_da
+  nearest <- round(scaled)
+  snap <- abs(scaled - nearest) <=
+    massql_tol_eps_ulps * .Machine$double.eps * pmax(1, abs(scaled))
+  tol_steps <- pmax(1, ifelse(snap, nearest, ceiling(scaled)))
+  sprintf(
+    ":TOLERANCEMZ=%s%s",
+    fmt_num(tol_steps * massql_tol_step_da),
+    int_mod
+  )
 }
 
 #' @title Format one MassQL conjunction clause
@@ -224,21 +210,15 @@ format_massql_conjunction <- function(
   prec_clause = NULL
 ) {
   parsed <- parse_query_ions(ions_vec)
-  frag_clauses <- vapply(
-    parsed$frags,
-    function(mz) {
-      paste0(
-        "MS2PROD=",
-        fmt_num(mz),
-        format_massql_tolerance(mz, dalton, ppm, int_mod, FALSE)
-      )
-    },
-    character(1L)
+  frag_clauses <- sprintf(
+    "MS2PROD=%s%s",
+    fmt_num(parsed$frags),
+    format_massql_tolerance(parsed$frags, dalton, ppm, int_mod)
   )
   nl_clauses <- sprintf(
     "MS2NL=%s%s",
     fmt_num(parsed$nls),
-    format_massql_tolerance(parsed$nls, dalton, ppm, int_mod, TRUE)
+    format_massql_tolerance(parsed$nls, dalton, ppm, int_mod)
   )
   clauses <- c(frag_clauses, nl_clauses, extra_clause, prec_clause)
   paste0(
@@ -248,6 +228,8 @@ format_massql_conjunction <- function(
 }
 
 #' @title Factor DNF clauses differing by one same-type ion into OR syntax
+#' @description Returns `NULL` when the clauses cannot share one condition,
+#'   including when the alternatives need different tolerance qualifiers.
 #' @keywords internal
 #' @noRd
 try_factor_single_or_clause <- function(
@@ -271,11 +253,15 @@ try_factor_single_or_clause <- function(
   }
 
   vals <- if (is_all_frag) alt_parsed$frags else alt_parsed$nls
+  tol <- unique(format_massql_tolerance(vals, dalton, ppm, int_mod))
+  if (length(tol) > 1L) {
+    return(NULL)
+  }
   or_clause <- sprintf(
     "%s=(%s)%s",
     if (is_all_frag) "MS2PROD" else "MS2NL",
     paste(fmt_num(vals), collapse = " OR "),
-    format_massql_tolerance(vals, dalton, ppm, int_mod, !is_all_frag)
+    tol
   )
   format_massql_conjunction(
     common_ions,
@@ -352,31 +338,28 @@ format_massql_single <- function(
 #'
 #'   MassQL uses `TOLERANCEPPM` and ignores `TOLERANCEMZ` when both are given,
 #'   and defaults to 0.1 Da when neither is given, so one tolerance modifier is
-#'   emitted per condition:
-#'   - `dalton > 0`: `TOLERANCEMZ` = `dalton + max(mz) * ppm / 1e6` rounded up
-#'     to 1e-6 Da for `MS2PROD`, and `dalton` for `MS2NL`;
-#'   - `dalton == 0`, `ppm > 0`: `TOLERANCEPPM` = `ppm`;
-#'   - `dalton == 0`, `ppm == 0`: `TOLERANCEMZ=0`.
+#'   emitted per condition, for `MS2PROD` and `MS2NL` alike:
+#'   - `dalton > 0`, or `dalton == 0` and `ppm == 0`: `TOLERANCEMZ` =
+#'     `dalton + mz * ppm / 1e6` rounded up to 1e-6 Da (at least 1e-6 Da);
+#'   - `dalton == 0`, `ppm > 0`: `TOLERANCEPPM` = `ppm`.
 #'
-#'   [spectra_to_queries()] computes MCC with the same windows (for `MS2NL`,
-#'   `dalton`, or `nl * ppm / 1e6` when `dalton == 0`), ignores peaks without
-#'   positive intensity as MassQL does, and filters peaks with relative
-#'   intensity `>= intensity_min` when `intensity_min > 0`, matching the
-#'   emitted `INTENSITYPERCENT=` qualifier. Remaining boundary differences from
-#'   upstream `massql` (2026.3.14):
-#'   - Both `MS2PROD` and `MS2NL` use strict open m/z bounds (`>` and `<`) in
-#'     MassQL where the pipeline uses closed bounds (`<=`); consequently,
-#'     `TOLERANCEMZ=0` (`dalton == 0`, `ppm == 0`) matches no peaks in MassQL.
-#'   - When `dalton > 0`, `MS2PROD` `TOLERANCEMZ` is rounded up to 1e-6 Da
-#'     and `OR` groups use the window of their largest m/z.
+#'   [spectra_to_queries()] computes MCC with the same windows (MassQL applies
+#'   the `MS2NL` tolerance to the loss value), ignores peaks without positive
+#'   intensity as MassQL does, and filters peaks with relative intensity
+#'   `>= intensity_min` when `intensity_min > 0`, matching the emitted
+#'   `INTENSITYPERCENT=` qualifier. One boundary difference from upstream
+#'   `massql` (2026.3.14) remains: MassQL uses open m/z bounds (`>` and `<`)
+#'   where the pipeline uses closed bounds (`<=`), which is why `TOLERANCEMZ`
+#'   is rounded up to the next 1e-6 Da.
 #'
 #'   Expressions are expanded to disjunctive normal form and absorbed
 #'   (`A | (A & B) = A`). When all clauses share a common conjunction and differ
-#'   by one ion of the same type, one `MS2PROD=(a OR b)` or `MS2NL=(a OR b)`
-#'   condition is emitted. Otherwise one standalone MassQL query per clause is
-#'   generated and joined using `query_sep` (default `" ||| "`, the GNPS/MassQL
-#'   batch query separator), or returned as a character vector of individual
-#'   queries inside a `list` when `query_sep = NULL`.
+#'   by one ion of the same type, and these ions take the same tolerance
+#'   modifier, one `MS2PROD=(a OR b)` or `MS2NL=(a OR b)` condition is emitted.
+#'   Otherwise one standalone MassQL query per clause is generated and joined
+#'   using `query_sep` (default `" ||| "`, the GNPS/MassQL batch query
+#'   separator), or returned as a character vector of individual queries inside
+#'   a `list` when `query_sep = NULL`.
 #'
 #' @references Damiani et al. (2025) A universal language for finding mass
 #'   spectrometry data patterns. \doi{10.1038/s41592-025-02660-z};
@@ -389,12 +372,12 @@ format_massql_single <- function(
 #'   Default is `30.0`.
 #' @param intensity_min Minimal relative intensity threshold in percent
 #'   (`INTENSITYPERCENT`). Omitted when `<= 0`. Default is `0.0`.
-#' @param precursor_range Optional precursor m/z range restricting every
-#'   query, emitted as `MS2PREC=(lo + hi) / 2:TOLERANCEMZ=(hi - lo) / 2`
-#'   (MassQL excludes the two bounds): either a numeric vector `c(lo, hi)`
-#'   applied to all queries, or a two-column numeric matrix with one row per
-#'   query (rows containing `NA` add no condition). Default is `NULL` (no
-#'   precursor condition).
+#' @param precursor_range Optional closed precursor m/z range restricting
+#'   every query, emitted as an `MS2PREC` condition centered on the range with
+#'   `TOLERANCEMZ` set to its half-width plus 1e-6 Da (MassQL bounds are open):
+#'   either a numeric vector `c(lo, hi)` applied to all queries, or a
+#'   two-column numeric matrix with one row per query (rows containing `NA`
+#'   add no condition). Default is `NULL` (no precursor condition).
 #' @param query_sep Separator string used to join independent MassQL queries
 #'   from unfactorable disjunctions (default `" ||| "`, the GNPS/MassQL batch
 #'   separator), or `NULL` to return a `list` of character vectors of standalone
@@ -523,7 +506,7 @@ format_precursor_clauses <- function(precursor_range, n) {
     out[[i]] <- sprintf(
       "MS2PREC=%s:TOLERANCEMZ=%s",
       fmt_num((rng[i, 1L] + rng[i, 2L]) / 2),
-      fmt_num((rng[i, 2L] - rng[i, 1L]) / 2)
+      fmt_num((rng[i, 2L] - rng[i, 1L]) / 2 + massql_tol_step_da)
     )
   }
   out

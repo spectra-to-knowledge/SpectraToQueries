@@ -193,7 +193,7 @@ testthat::test_that("learn_rules supports mrmr, exhaustive, DNF and ranges", {
   testthat::expect_identical(c(b$prec_lo, b$prec_hi), c(301.99, 504.01))
   testthat::expect_match(
     b$massql,
-    "MS2PREC=403:TOLERANCEMZ=101.01",
+    "MS2PREC=403:TOLERANCEMZ=101.010001",
     fixed = TRUE
   )
   a_rng <- rng[rng$skeleton == "A", ]
@@ -280,11 +280,11 @@ testthat::test_that("to_massql emits precursor ranges", {
     out[[1L]],
     paste0(
       "QUERY scaninfo(MS2DATA) WHERE MS2PROD=100:TOLERANCEMZ=0.01",
-      " AND MS2PREC=275.25:TOLERANCEMZ=25.25"
+      " AND MS2PREC=275.25:TOLERANCEMZ=25.250001"
     )
   )
   testthat::expect_match(out[[2L]], "MS2PROD=(200 OR 300)", fixed = TRUE)
-  testthat::expect_true(endsWith(out[[2L]], "MS2PREC=275.25:TOLERANCEMZ=25.25"))
+  testthat::expect_true(endsWith(out[[2L]], "TOLERANCEMZ=25.250001"))
   testthat::expect_identical(
     lengths(regmatches(out[[3L]], gregexpr("MS2PREC=", out[[3L]]))),
     2L
@@ -296,7 +296,7 @@ testthat::test_that("to_massql emits precursor ranges", {
   )
   testthat::expect_match(
     per_query[[1L]],
-    "MS2PREC=1.5:TOLERANCEMZ=0.5",
+    "MS2PREC=1.5:TOLERANCEMZ=0.500001",
     fixed = TRUE
   )
   testthat::expect_false(grepl("MS2PREC", per_query[[2L]], fixed = TRUE))

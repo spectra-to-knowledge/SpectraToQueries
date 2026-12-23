@@ -159,7 +159,7 @@ match_nl_hits <- function(
   sorted_nl_prec <- nl_prec[ord_nl]
   sorted_nl_sp <- nl_sp[ord_nl]
 
-  n_tols <- nl_tolerance(n_vals, dalton, ppm)
+  n_tols <- mz_tolerance(n_vals, dalton, ppm)
   max_prec <- max(abs(precursor_mz[valid_idx]))
   pad_nl <- search_window_pad(pmax(n_tols, abs(n_vals), max_prec))
   lo_nl <- findInterval(
@@ -190,10 +190,10 @@ match_nl_hits <- function(
 #'   fragment `f_frag` hits a spectrum with a peak within
 #'   `dalton + f * ppm / 1e6` of `f`. A neutral loss `n_nl` hits a spectrum
 #'   with finite precursor m/z `p` when `p - n > 0` and a peak lies within
-#'   `tol` of `p - n`, with `tol = dalton` if `dalton > 0`, else
-#'   `n * ppm / 1e6`. This is the window of the `MS2NL` condition emitted by
-#'   [to_massql()] (MassQL applies `TOLERANCEPPM` to the loss value), so the
-#'   reported MCC is reproducible by the emitted query. Intervals are closed.
+#'   `dalton + n * ppm / 1e6` of `p - n`. This is the window of the `MS2NL`
+#'   condition emitted by [to_massql()] (MassQL applies tolerances to the loss
+#'   value), so the reported MCC is reproducible by the emitted query.
+#'   Intervals are closed.
 #' @return Named list of logical vectors, one per element of `unique_ions`.
 #' @keywords internal
 #' @noRd
