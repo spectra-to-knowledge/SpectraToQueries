@@ -30,8 +30,8 @@ null model, or false-positive estimate on non-target compounds was available.
   - Discovery, scoring and learning are refit on each training split. The
     threshold `n_skel_min` is scaled by `(k - 1) / k` (at least 2) so classes
     near the threshold still learn a rule. Both `cv_folds` and `validate = TRUE`
-    share `cross_validate_rules()` (with `compute_cv_mcc()` delegating to it),
-    so both paths return identical `cv_mcc` values and support all rule options.
+    share `cross_validate_rules()`, so both paths return identical `cv_mcc`
+    values and support all rule options.
   - Background spectra are dealt to folds round-robin: cross-validation uses no
     random numbers.
   - `control$cv_grouping = "spectrum"` gives the optimistic replicate-level

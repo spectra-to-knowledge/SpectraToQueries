@@ -24,7 +24,7 @@ Tests use `testthat` edition 3 and live under `tests/testthat/`:
   `dedup_binary_cols`, candidate selection (`mrmr_redundancy_weight`),
   Branch-and-Bound search, and query summary.
 - `tests/testthat/test-pipeline.R`: End-to-end `spectra_to_queries()` execution,
-  `discover_skeleton_queries`, `assign_grouped_folds`, `compute_cv_mcc`
+  `discover_skeleton_queries`, `assign_grouped_folds`, cross-validation
   (`cv_folds`/`cv_group`), input validation, `MsBackendDataFrame` and MGF I/O,
   `NA` `TITLE` and `SKELETON` whitespace handling, and non-finite peak/precursor
   edge cases.

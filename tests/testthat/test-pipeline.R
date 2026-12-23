@@ -831,31 +831,9 @@ testthat::test_that("fit_queries recovers truth and is scale-invariant", {
 })
 
 testthat::test_that("cross-validation prevents group leakage and is exact", {
-  # Edge cases for assign_grouped_folds() and compute_cv_mcc()
   testthat::expect_identical(
     assign_grouped_folds(character(0), cv_folds = 3L),
     integer(0)
-  )
-  testthat::expect_identical(
-    compute_cv_mcc(
-      mia_spectra = Spectra::Spectra(),
-      target_skeletons = character(0),
-      cv_folds = 2L,
-      cv_group = NULL,
-      dalton = 0.01,
-      decimals = 4L,
-      intensity_min = 0.0,
-      ions_max = 4L,
-      n_skel_min = 2L,
-      n_spec_min = 2L,
-      ppm = 0.0,
-      mcc_min = 0.0,
-      precision_min = 0.0,
-      recall_min = 0.0,
-      zero_val = 0.0,
-      mrmr_redundancy_weight = 0.3
-    ),
-    numeric(0)
   )
 
   # Validation errors: missing cv_group column, cv_folds > n_spectra
@@ -996,44 +974,13 @@ testthat::test_that("cross-validation prevents group leakage and is exact", {
   testthat::expect_true(all(res_sub_cv$cv_mcc >= -1 & res_sub_cv$cv_mcc <= 1))
 
   # Fold skip when test split is empty (fewer groups than cv_folds)
-  res_skip <- compute_cv_mcc(
-    mia_spectra = Spectra::Spectra(df_iso[1:4, ]),
-    target_skeletons = "A",
-    cv_folds = 3L,
-    cv_group = "CONN",
-    dalton = 0.01,
-    decimals = 4L,
-    intensity_min = 0.0,
-    ions_max = 2L,
+  res_skip <- spectra_to_queries(
+    df_iso[1:4, ],
+    export = NULL,
     n_skel_min = 2L,
     n_spec_min = 2L,
-    ppm = 0.0,
-    mcc_min = 0.0,
-    precision_min = 0.0,
-    recall_min = 0.0,
-    zero_val = 0.0,
-    mrmr_redundancy_weight = 0.3
-  )
-  testthat::expect_identical(res_skip, 0)
-
-  # Direct ungrouped compute_cv_mcc() delegates to cross_validate_rules()
-  res_ug_direct <- compute_cv_mcc(
-    mia_spectra = Spectra::Spectra(df_iso),
-    target_skeletons = c("A", "B"),
     cv_folds = 3L,
-    cv_group = NULL,
-    dalton = 0.01,
-    decimals = 4L,
-    intensity_min = 0.0,
-    ions_max = 2L,
-    n_skel_min = 2L,
-    n_spec_min = 2L,
-    ppm = 0.0,
-    mcc_min = 0.0,
-    precision_min = 0.0,
-    recall_min = 0.0,
-    zero_val = 0.0,
-    mrmr_redundancy_weight = 0.3
+    cv_group = "CONN"
   )
-  testthat::expect_identical(res_ug_direct, res_ungrouped$cv_mcc)
+  testthat::expect_identical(res_skip$cv_mcc, 0)
 })
