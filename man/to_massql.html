@@ -83,7 +83,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -326,7 +326,7 @@ Separator string used to join independent MassQL queries from unfactorable disju
 <code id="precursor_range">precursor_range</code>
 </td>
 <td>
-Optional closed precursor m/z range restricting every query, emitted as <code style="white-space: pre;">MS2PREC=X AND X=range(min=lo, max=hi)</code>: either a numeric vector <code>c(lo, hi)</code> applied to all queries, or a two-column numeric matrix with one row per query (rows containing <code>NA</code> add no condition). Default is <code>NULL</code> (no precursor condition).
+Optional closed precursor m/z range restricting every query, emitted as an <code>MS2PREC</code> condition centered on the range with <code>TOLERANCEMZ</code> set to its half-width plus 1e-6 Da (MassQL bounds are open): either a numeric vector <code>c(lo, hi)</code> applied to all queries, or a two-column numeric matrix with one row per query (rows containing <code>NA</code> add no condition). Default is <code>NULL</code> (no precursor condition).
 </td>
 </tr>
 </tbody></table>
@@ -334,31 +334,17 @@ Optional closed precursor m/z range restricting every query, emitted as <code st
 <section id="details" class="level3">
 <h3 class="anchored" data-anchor-id="details">Details</h3>
 <p>Ion tokens are <code style="white-space: pre;">&lt;m/z&gt;_frag</code> (fragment m/z) and <code style="white-space: pre;">&lt;mass&gt;_nl</code> (neutral loss in Da), combined with <code>&amp;</code>, <code>|</code> and parentheses (<code>&amp;</code> binds tighter). Malformed tokens raise an error of class <code>stq_input_error</code>.</p>
-<p>MassQL uses <code>TOLERANCEPPM</code> and ignores <code>TOLERANCEMZ</code> when both are given, and defaults to 0.1 Da when neither is given, so one tolerance modifier is emitted per condition:</p>
+<p>MassQL uses <code>TOLERANCEPPM</code> and ignores <code>TOLERANCEMZ</code> when both are given, and defaults to 0.1 Da when neither is given, so one tolerance modifier is emitted per condition, for <code>MS2PROD</code> and <code>MS2NL</code> alike:</p>
 <ul>
 <li>
-<p><code>dalton &gt; 0</code>: <code>TOLERANCEMZ</code> = <code>dalton + max(mz) * ppm / 1e6</code> rounded up to 1e-6 Da for <code>MS2PROD</code>, and <code>dalton</code> for <code>MS2NL</code>;</p>
+<p><code>dalton &gt; 0</code>, or <code>dalton == 0</code> and <code>ppm == 0</code>: <code>TOLERANCEMZ</code> = <code>dalton + mz * ppm / 1e6</code> rounded up to 1e-6 Da (at least 1e-6 Da);</p>
 </li>
 <li>
-<p><code>dalton == 0</code>, <code>ppm &gt; 0</code>: <code>TOLERANCEPPM</code> = <code>ppm</code>;</p>
-</li>
-<li>
-<p><code>dalton == 0</code>, <code>ppm == 0</code>: <code>TOLERANCEMZ=0</code>.</p>
+<p><code>dalton == 0</code>, <code>ppm &gt; 0</code>: <code>TOLERANCEPPM</code> = <code>ppm</code>.</p>
 </li>
 </ul>
-<p><code>spectra_to_queries()</code> computes MCC with the same windows (for <code>MS2NL</code>, <code>dalton</code>, or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) and filters peaks with relative intensity <code style="white-space: pre;">&gt;= intensity_min</code> when <code>intensity_min &gt; 0</code>, matching the emitted <code style="white-space: pre;">INTENSITYPERCENT=</code> qualifier. Remaining boundary differences from upstream <code>massql</code> (2026.3.14):</p>
-<ul>
-<li>
-<p>Both <code>MS2PROD</code> and <code>MS2NL</code> use strict open m/z bounds (<code>&gt;</code> and <code>&lt;</code>) in MassQL where the pipeline uses closed bounds (<code>&lt;=</code>); consequently, <code>TOLERANCEMZ=0</code> (<code>dalton == 0</code>, <code>ppm == 0</code>) matches no peaks in MassQL.</p>
-</li>
-<li>
-<p>When <code>dalton &gt; 0</code>, <code>MS2PROD</code> <code>TOLERANCEMZ</code> is rounded up to 1e-6 Da and <code>OR</code> groups use the window of their largest m/z.</p>
-</li>
-<li>
-<p>Upstream <code>massql</code> requires strictly positive peak intensities when <code>INTENSITYPERCENT</code> is omitted.</p>
-</li>
-</ul>
-<p>Expressions are expanded to disjunctive normal form and absorbed (<code>A | (A &amp; B) = A</code>). When all clauses share a common conjunction and differ by one ion of the same type, one <code style="white-space: pre;">MS2PROD=(a OR b)</code> or <code style="white-space: pre;">MS2NL=(a OR b)</code> condition is emitted. Otherwise one standalone MassQL query per clause is generated and joined using <code>query_sep</code> (default <code>” ||| “</code>, the GNPS/MassQL batch query separator), or returned as a character vector of individual queries inside a <code>list</code> when <code>query_sep = NULL</code>.</p>
+<p><code>spectra_to_queries()</code> computes MCC with the same windows (MassQL applies the <code>MS2NL</code> tolerance to the loss value), ignores peaks without positive intensity as MassQL does, and filters peaks with relative intensity <code style="white-space: pre;">&gt;= intensity_min</code> when <code>intensity_min &gt; 0</code>, matching the emitted <code style="white-space: pre;">INTENSITYPERCENT=</code> qualifier. One boundary difference from upstream <code>massql</code> (2026.3.14) remains: MassQL uses open m/z bounds (<code>&gt;</code> and <code>&lt;</code>) where the pipeline uses closed bounds (<code>&lt;=</code>), which is why <code>TOLERANCEMZ</code> is rounded up to the next 1e-6 Da.</p>
+<p>Expressions are expanded to disjunctive normal form and absorbed (<code>A | (A &amp; B) = A</code>). When all clauses share a common conjunction and differ by one ion of the same type, and these ions take the same tolerance modifier, one <code style="white-space: pre;">MS2PROD=(a OR b)</code> or <code style="white-space: pre;">MS2NL=(a OR b)</code> condition is emitted. Otherwise one standalone MassQL query per clause is generated and joined using <code>query_sep</code> (default <code>” ||| “</code>, the GNPS/MassQL batch query separator), or returned as a character vector of individual queries inside a <code>list</code> when <code>query_sep = NULL</code>.</p>
 </section>
 <section id="value" class="level3">
 <h3 class="anchored" data-anchor-id="value">Value</h3>
@@ -375,7 +361,7 @@ Optional closed precursor m/z range restricting every query, emitted as <code st
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">to_massql</span>(<span class="st">"108.0804_frag &amp; 241.095_nl"</span>, <span class="at">dalton =</span> <span class="fl">0.01</span>, <span class="at">ppm =</span> <span class="dv">30</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
-<pre><code>[1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=108.0804:TOLERANCEMZ=0.013243 AND MS2NL=241.095:TOLERANCEMZ=0.01"</code></pre>
+<pre><code>[1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=108.0804:TOLERANCEMZ=0.013243 AND MS2NL=241.095:TOLERANCEMZ=0.017233"</code></pre>
 </div>
 </div>
 

@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -410,7 +410,7 @@ Feature filter: fragment and neutral-loss features whose relative intensity (0 t
 <code id="mrmr_redundancy_weight">mrmr_redundancy_weight</code>
 </td>
 <td>
-Non-negative weight applied to the mean absolute negative-class <code>phi</code> correlation penalty during forward mRMR candidate selection (<code>score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi</code>). Set to <code>0</code> to disable redundancy penalization. Default is <code>0.3</code> (empirical heuristic from Szwarc et al.&nbsp;2025); on MIADB, weights in <code style="white-space: pre;">[0.1, 0.3]</code> give nearly identical, parsimonious queries, whereas <code>0</code> trades ~0.01 higher mean MCC for slightly more ions and weights <code style="white-space: pre;">&gt;= 0.5</code> lower grouped mean MCC.
+Non-negative weight applied to the mean absolute negative-class <code>phi</code> correlation penalty during forward mRMR candidate selection (<code>score = best_conj_mcc - mrmr_redundancy_weight * mean_abs_phi</code>). Set to <code>0</code> to disable redundancy penalization. Default is <code>0.3</code> (empirical heuristic from Szwarc et al.&nbsp;2025). The setting has little measurable effect on MIADB: for weights from <code>0</code> to <code>1</code>, the mean in-sample MCC and the mean structure-level cross-validated MCC each vary by at most 0.02 (the latter between 0.18 and 0.20 on the raw library and between 0.16 and 0.18 on the grouped one), with no weight best on both.
 </td>
 </tr>
 <tr>
@@ -426,7 +426,7 @@ Logical scalar; if <code>TRUE</code>, prints pipeline progress messages. Default
 <code id="cv_folds">cv_folds</code>
 </td>
 <td>
-Optional integer scalar (<code style="white-space: pre;">&gt;= 2</code>) enabling deterministic stratified k-fold cross-validation. When non-<code>NULL</code>, appends a <code>cv_mcc</code> column containing pooled out-of-fold MCC (rounded to <code>decimals</code>) evaluated against queries discovered independently on each training fold (classes are kept in a training fold when they have at least <code>max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))</code> spectra there). With non-default rule options (<code>feature_mode</code>, <code>search</code>, <code>max_clauses</code>, <code>precursor_range</code>, <code>background</code>), the whole configured pipeline is refit on each training fold. Default is <code>NULL</code> (no cross-validation; with <code>validate = TRUE</code>, <code>control$cv_folds</code> folds are used).
+Optional integer scalar (<code style="white-space: pre;">&gt;= 2</code>) enabling deterministic stratified k-fold cross-validation, grouped as described for <code>cv_group</code>. When non-<code>NULL</code>, appends a <code>cv_mcc</code> column containing pooled out-of-fold MCC (rounded to <code>decimals</code>) evaluated against queries discovered independently on each training fold (classes are kept in a training fold when they have at least <code>max(2, floor(n_skel_min * (cv_folds - 1) / cv_folds))</code> spectra there). With non-default rule options (<code>feature_mode</code>, <code>search</code>, <code>max_clauses</code>, <code>precursor_range</code>, <code>background</code>), the whole configured pipeline is refit on each training fold. Default is <code>NULL</code> (no cross-validation; with <code>validate = TRUE</code>, <code>control$cv_folds</code> folds are used).
 </td>
 </tr>
 <tr>
@@ -434,7 +434,7 @@ Optional integer scalar (<code style="white-space: pre;">&gt;= 2</code>) enablin
 <code id="cv_group">cv_group</code>
 </td>
 <td>
-Optional non-empty character string naming a metadata column in <code>spectra</code> (e.g., an InChIKey connectivity block or scaffold ID) whose identical non-<code>NA</code>, non-empty values are kept strictly within the same CV fold to prevent structural leakage. Ignored when <code>cv_folds</code> is <code>NULL</code> and <code>validate</code> is <code>FALSE</code>. With <code>validate = TRUE</code> and <code>cv_group = NULL</code>, folds are grouped by structure (InChIKey connectivity block, else InChI main layers, else SMILES). Default is <code>NULL</code>.
+Optional non-empty character string naming a metadata column in <code>spectra</code> (e.g., an InChIKey connectivity block or scaffold ID) whose identical non-<code>NA</code>, non-empty values are kept strictly within the same CV fold to prevent structural leakage. Ignored when <code>cv_folds</code> is <code>NULL</code> and <code>validate</code> is <code>FALSE</code>. With <code>cv_group = NULL</code>, folds are grouped by structure (InChIKey connectivity block, else InChI main layers, else SMILES; spectra without any of these are their own group) unless <code>control$cv_grouping = “spectrum”</code>. Default is <code>NULL</code>.
 </td>
 </tr>
 <tr>
@@ -474,7 +474,7 @@ Maximal number of conjunctive clauses per class rule. With <code>max_clauses &gt
 <code id="precursor_range">precursor_range</code>
 </td>
 <td>
-Logical; if <code>TRUE</code>, each rule also requires the precursor m/z to lie within the class precursor range (widened by the m/z tolerance and <code>control$precursor_margin</code>), emitted as <code style="white-space: pre;">MS2PREC=X AND X=range(min=, max=)</code>. Default is <code>FALSE</code>.
+Logical; if <code>TRUE</code>, each rule also requires the precursor m/z to lie within the class precursor range (widened by the m/z tolerance and <code>control$precursor_margin</code>), emitted as an <code>MS2PREC</code> condition centered on the range with <code>TOLERANCEMZ</code> set to its half-width. Default is <code>FALSE</code>.
 </td>
 </tr>
 <tr>
@@ -482,7 +482,7 @@ Logical; if <code>TRUE</code>, each rule also requires the precursor m/z to lie 
 <code id="background">background</code>
 </td>
 <td>
-Optional non-target spectra (<code>Spectra</code>, <code>data.frame</code>, or MGF path) used only as negatives during learning and evaluation, so rules avoid matching compounds outside the library. Adds columns <code>bg_n</code>, <code>bg_fp</code>, <code>bg_fpr</code>, and <code>fdr_at_prevalence</code> (expected false discovery rate at prevalence <code>control$prevalence</code>) to full reports.
+Optional non-target spectra (<code>Spectra</code>, <code>data.frame</code>, or MGF path) used only as negatives during learning and evaluation, so rules avoid matching compounds outside the library. Adds to full reports the in-sample columns <code>bg_n</code>, <code>bg_fp</code>, and <code>bg_fpr</code>, and the cross-validated columns <code>cv_bg_fpr</code> (false-positive rate on held-out background spectra) and <code>fdr_at_prevalence</code>: the false discovery rate expected at class prevalence <code>control$prevalence</code>, from the held-out recall and the held-out background false-positive rate estimated as <code>(fp + 1) / (n + 1)</code>, so that no observed false positive does not read as a rate of zero. Both are <code>NA</code> without cross-validation (<code>cv_folds</code> or <code>validate = TRUE</code>).
 </td>
 </tr>
 <tr>
@@ -490,7 +490,7 @@ Optional non-target spectra (<code>Spectra</code>, <code>data.frame</code>, or M
 <code id="report">report</code>
 </td>
 <td>
-<code>“basic”</code> (default) returns <code>skeleton</code>, <code>mcc</code>, <code>combined_ions</code>, <code>massql</code>. <code>“full”</code> adds the class size <code>n_pos</code>, the number of distinct structures <code>n_structures</code>, confusion counts over all scored spectra (<code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>), <code>precision</code>, <code>recall</code>, and mode-specific columns: <code>combined_formulas</code> (<code>feature_mode = “formula”</code>), <code>prec_lo</code> / <code>prec_hi</code> (<code>precursor_range = TRUE</code>), <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>fdr_at_prevalence</code> (<code>background</code> supplied), and <code>search_complete</code> (<code>search = “exhaustive”</code>).
+<code>“basic”</code> (default) returns <code>skeleton</code>, <code>mcc</code>, <code>combined_ions</code>, <code>massql</code>. <code>“full”</code> adds the class size <code>n_pos</code>, the number of distinct structures <code>n_structures</code>, confusion counts over all scored spectra (<code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>), <code>precision</code>, <code>recall</code>, and mode-specific columns: <code>combined_formulas</code> (<code>feature_mode = “formula”</code>), <code>prec_lo</code> / <code>prec_hi</code> (<code>precursor_range = TRUE</code>), <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>cv_bg_fpr</code> / <code>fdr_at_prevalence</code> (<code>background</code> supplied), and <code>search_complete</code> (<code>search = “exhaustive”</code>).
 </td>
 </tr>
 <tr>
@@ -519,7 +519,7 @@ Named list of advanced settings: <code>cv_folds</code> (default <code>5</code>, 
 <p>Normalizes MS2 intensities after precursor peak removal, removes sub-threshold and non-positive neutral-loss peaks (spectra without a finite positive <code>precursorMz</code> keep fragments and are excluded from neutral-loss matching), aligns m/z values across spectra using intensity-weighted consensus centroids within <code>dalton + mz * ppm / 1e6</code>, and drops non-positive rounded candidate features. Because precursor peaks are removed before base-peak normalization during discovery, discovery yields a superset relative to step 2 when <code>intensity_min &gt; 0</code>.</p>
 </li>
 <li>
-<p>Evaluates candidate fragment and neutral-loss centroids against the input spectra normalized to each raw spectrum’s base peak (keeping peaks with relative intensity <code style="white-space: pre;">&gt;= intensity_min</code> when <code>intensity_min &gt; 0</code>), matching MassQL <code style="white-space: pre;">INTENSITYPERCENT=</code>. A neutral loss <code>nl</code> matches a peak within <code>dalton</code> (or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>) of <code>precursor_mz - nl &gt; 0</code>, the window of the emitted MassQL <code>MS2NL</code> condition.</p>
+<p>Evaluates candidate fragment and neutral-loss centroids against the input spectra normalized to each raw spectrum’s base peak (keeping peaks with relative intensity <code style="white-space: pre;">&gt;= intensity_min</code> when <code>intensity_min &gt; 0</code>), matching MassQL <code style="white-space: pre;">INTENSITYPERCENT=</code>. A neutral loss <code>nl</code> matches a peak within <code>dalton + nl * ppm / 1e6</code> of <code>precursor_mz - nl &gt; 0</code>, the window of the emitted MassQL <code>MS2NL</code> condition.</p>
 </li>
 <li>
 <p>Selects up to <code>ions_max</code> candidate ions per skeleton using greedy hitting-set pruning on 100%-recall ions followed by forward conjunctive MCC selection with negative-class <code>phi</code> correlation penalty weighted by <code>mrmr_redundancy_weight</code> (mRMR).</p>
@@ -535,8 +535,8 @@ Named list of advanced settings: <code>cv_folds</code> (default <code>5</code>, 
 <p style="text-align: center;">
 </p><p><code class="reqn"> MCC = {} </code></p>
 <p>and is set to 0 when the denominator is 0 (Matthews 1975, <a href="https://doi.org/10.1016/0005-2795(75)90109-9">doi:10.1016/0005-2795(75)90109-9</a>; Chicco and Jurman 2020, <a href="https://doi.org/10.1186/s12864-019-6413-7">doi:10.1186/s12864-019-6413-7</a>).</p>
-<p><strong>Interpreting <code>mcc</code>.</strong> The reported <code>mcc</code> is an in-sample value: the best of many candidate combinations, scored on the same spectra used to select it, with only the other library classes as negatives. With few spectra per class it is optimistic, and it says nothing about false positives among compounds outside the library. Use <code>validate = TRUE</code> to estimate out-of-sample performance (<code>cv_mcc</code>) and whether a query beats chance (<code>perm_p</code>, <code>perm_q</code>), and <code>background</code> to measure false positives on non-target spectra. Cross-validation keeps all spectra of one structure (InChIKey first block or InChI main layers) in the same fold, so <code>cv_mcc</code> estimates performance on structures absent from the library; <code>n_structures</code> gives the number of distinct structures behind each class.</p>
-<p><strong>Options.</strong> <code>feature_mode = “formula”</code> replaces m/z binning by subformula annotation, <code>search = “exhaustive”</code> removes the heuristic candidate preselection (at a cost that grows quickly with <code>ions_max</code>), <code>max_clauses &gt; 1</code> allows disjunctions of conjunctions, and <code>precursor_range = TRUE</code> adds a precursor m/z window. All are off by default; outputs with default arguments are unchanged.</p>
+<p><strong>Interpreting <code>mcc</code>.</strong> The reported <code>mcc</code> is an in-sample value: the best of many candidate combinations, scored on the same spectra used to select it, with only the other library classes as negatives. With few spectra per class it is optimistic, and it says nothing about false positives among compounds outside the library. Use <code>validate = TRUE</code> to estimate out-of-sample performance (<code>cv_mcc</code>) and whether a query beats chance (<code>perm_p</code>, <code>perm_q</code>), and <code>background</code> to measure false positives on non-target spectra. Cross-validation (<code>cv_folds</code> or <code>validate = TRUE</code>) keeps all spectra of one structure (InChIKey first block or InChI main layers) in the same fold, so <code>cv_mcc</code> estimates performance on structures absent from the library; <code>n_structures</code> gives the number of distinct structures behind each class.</p>
+<p><strong>Options.</strong> <code>feature_mode = “formula”</code> replaces m/z binning by subformula annotation, <code>search = “exhaustive”</code> removes the heuristic candidate preselection (at a cost that grows quickly with <code>ions_max</code>), <code>max_clauses &gt; 1</code> allows disjunctions of conjunctions, and <code>precursor_range = TRUE</code> adds a precursor m/z window. All are off by default.</p>
 </section>
 <section id="value" class="level3">
 <h3 class="anchored" data-anchor-id="value">Value</h3>

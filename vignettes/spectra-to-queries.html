@@ -84,7 +84,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <link href="../site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="../site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="../site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="../site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="../site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -283,7 +283,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>For each chemical class (<code>SKELETON</code>) with at least <code>n_skel_min</code> spectra, <code>spectra_to_queries()</code> executes five steps:</p>
 <ol type="1">
 <li><strong>Preprocessing and intensity-weighted m/z harmonization</strong>: MS2 intensities are normalized to 100%, peaks below <code>intensity_min</code> and non-positive neutral losses are removed, and m/z values across spectra are aligned to intensity-weighted consensus centroids within <code>dalton + mz * ppm / 1e6</code>.</li>
-<li><strong>Centroid evaluation on unprocessed spectra</strong>: Candidate fragment and neutral-loss centroids are matched against the input spectra after <code>intensity_min</code> filtering only, requiring <code>precursor_mz - nl &gt; 0</code>. Neutral losses use the MassQL <code>MS2NL</code> window (<code>dalton</code>, or <code>nl * ppm / 1e6</code> when <code>dalton == 0</code>), so each reported MCC is reproducible by its query.</li>
+<li><strong>Centroid evaluation on unprocessed spectra</strong>: Candidate fragment and neutral-loss centroids are matched against the input spectra after <code>intensity_min</code> filtering only, requiring <code>precursor_mz - nl &gt; 0</code>. Neutral losses use the MassQL <code>MS2NL</code> window (<code>dalton + nl * ppm / 1e6</code>, on the loss value), so each reported MCC is reproducible by its query.</li>
 <li><strong>Candidate ion selection (hitting set + mRMR)</strong>: Exact duplicate hit profiles are collapsed. Ions with 100% recall on the target skeleton are pruned via a greedy hitting-set cover of false-positive spectra, and remaining slots up to <code>ions_max</code> are filled by forward conjunctive Matthews Correlation Coefficient (MCC) gain penalized by correlation on negative spectra.</li>
 <li><strong>Branch-and-Bound combination search</strong>: When exploring multi-ion conjunctions up to <code>ions_max</code>, branches whose zero-false-positive MCC upper bound cannot reach the best MCC found so far for that skeleton are pruned.</li>
 <li><strong>Parsimonious query selection &amp; MassQL export</strong>: Among combinations tied for the highest MCC on a skeleton, the combination using the fewest ions is retained and formatted into both a minimal human-readable query (<code>combined_ions</code>) and a directly executable MassQL statement (<code>massql</code>).</li>
@@ -325,7 +325,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: left;">Aspidosperma</td>
 <td style="text-align: right;">0.6947</td>
 <td style="text-align: left;">134.0951_frag &amp; 199.1217_nl</td>
-<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=134.0951:TOLERANCEMZ=0.014023 AND MS2NL=199.1217:TOLERANCEMZ=0.01</td>
+<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=134.0951:TOLERANCEMZ=0.014023 AND MS2NL=199.1217:TOLERANCEMZ=0.015974</td>
 </tr>
 <tr class="even">
 <td style="text-align: left;">Iboga</td>
@@ -337,7 +337,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: left;">Corynanthean</td>
 <td style="text-align: right;">0.5021</td>
 <td style="text-align: left;">116.0562_frag &amp; 143.0735_nl</td>
-<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=116.0562:TOLERANCEMZ=0.013482 AND MS2NL=143.0735:TOLERANCEMZ=0.01</td>
+<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=116.0562:TOLERANCEMZ=0.013482 AND MS2NL=143.0735:TOLERANCEMZ=0.014293</td>
 </tr>
 </tbody>
 </table>
@@ -346,7 +346,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <p>On the full bundled dataset (<code>spectra_to_queries()</code>), pass <code>spectra = NULL</code> (raw skeletons) or <code>spectra = "grouped"</code> (grouped skeleton classes), or supply a path to an <code>.mgf</code> file containing a <code>SKELETON</code> metadata field. For small libraries (&lt; 1,000 spectra), registering <code>BiocParallel::register(BiocParallel::SerialParam())</code> before calling <code>spectra_to_queries()</code> avoids parallel fork overhead.</p>
 <section id="tuning-candidate-redundancy-mrmr_redundancy_weight" class="level3">
 <h3 class="anchored" data-anchor-id="tuning-candidate-redundancy-mrmr_redundancy_weight">Tuning candidate redundancy (<code>mrmr_redundancy_weight</code>)</h3>
-<p><code>mrmr_redundancy_weight</code> (default <code>0.3</code>) penalizes candidate ions whose false-positive profiles correlate on negative spectra. On the bundled MIADB datasets, weights in <code>[0.1, 0.3]</code> yield nearly identical, parsimonious queries, while <code>0</code> disables the penalty (trading ~0.01 higher mean MCC for slightly more ions per query):</p>
+<p><code>mrmr_redundancy_weight</code> (default <code>0.3</code>) penalizes candidate ions whose false-positive profiles correlate on negative spectra; <code>0</code> disables the penalty. On the bundled MIADB datasets the setting matters little: for weights from <code>0</code> to <code>1</code>, mean in-sample and cross-validated MCC each vary by at most 0.02, and no weight is best on both the raw and the grouped library. Without the penalty:</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>queries_no_mrmr <span class="ot">&lt;-</span> <span class="fu">spectra_to_queries</span>(</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">spectra =</span> mia_spectra_df[keep, ],</span>
@@ -389,7 +389,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: left;">Corynanthean</td>
 <td style="text-align: right;">0.5021</td>
 <td style="text-align: left;">116.0562_frag &amp; 143.0735_nl</td>
-<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=116.0562:TOLERANCEMZ=0.013482 AND MS2NL=143.0735:TOLERANCEMZ=0.01</td>
+<td style="text-align: left;">QUERY scaninfo(MS2DATA) WHERE MS2PROD=116.0562:TOLERANCEMZ=0.013482 AND MS2NL=143.0735:TOLERANCEMZ=0.014293</td>
 </tr>
 </tbody>
 </table>
@@ -459,7 +459,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;">0.695</td>
 <td style="text-align: right;">15</td>
 <td style="text-align: right;">14</td>
-<td style="text-align: right;">0.350</td>
+<td style="text-align: right;">0.200</td>
 <td style="text-align: right;">0.05</td>
 <td style="text-align: right;">0.521</td>
 <td style="text-align: right;">0.924</td>
@@ -469,7 +469,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;">0.690</td>
 <td style="text-align: right;">11</td>
 <td style="text-align: right;">11</td>
-<td style="text-align: right;">0.385</td>
+<td style="text-align: right;">0.292</td>
 <td style="text-align: right;">0.05</td>
 <td style="text-align: right;">0.470</td>
 <td style="text-align: right;">0.927</td>
@@ -479,7 +479,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <td style="text-align: right;">0.502</td>
 <td style="text-align: right;">19</td>
 <td style="text-align: right;">17</td>
-<td style="text-align: right;">0.254</td>
+<td style="text-align: right;">0.326</td>
 <td style="text-align: right;">0.30</td>
 <td style="text-align: right;">0.355</td>
 <td style="text-align: right;">0.649</td>
@@ -488,7 +488,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </table>
 </div>
 </div>
-<p>On the full raw MIADB library, the 21 default queries average an in-sample MCC of 0.69 but a cross-validated MCC of about 0.17. Only the classes with conserved core fragments and several distinct structures keep useful out-of-sample performance. The checked-in tables <code>data/interim/validation.tsv</code> and <code>data/interim/validation-grouped.tsv</code> contain the full results (<code>n_perm = 99</code>, <code>n_boot = 200</code>, <code>seed = 1</code>).</p>
+<p>On the full raw MIADB library, the 21 default queries average an in-sample MCC of 0.69 but a cross-validated MCC of about 0.20. Only the classes with conserved core fragments and several distinct structures keep useful out-of-sample performance. The checked-in tables <code>data/interim/validation.tsv</code> and <code>data/interim/validation-grouped.tsv</code> contain the full results (<code>n_perm = 99</code>, <code>n_boot = 200</code>, <code>seed = 1</code>).</p>
 <section id="formula-annotation-background-negatives-and-richer-rules" class="level3">
 <h3 class="anchored" data-anchor-id="formula-annotation-background-negatives-and-richer-rules">Formula annotation, background negatives and richer rules</h3>
 <p>When structures are known (<code>INCHI</code> or <code>FORMULA</code> plus <code>ADDUCT</code>), <code>feature_mode = "formula"</code> annotates each peak with a subformula of its precursor ion. Unexplained peaks are dropped, and candidates use exact theoretical masses with readable formula labels:</p>
@@ -517,7 +517,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <colgroup>
 <col style="width: 14%">
 <col style="width: 6%">
-<col style="width: 32%">
+<col style="width: 33%">
 <col style="width: 26%">
 <col style="width: 11%">
 <col style="width: 7%">
@@ -536,8 +536,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <tr class="odd">
 <td style="text-align: left;">Aspidosperma</td>
 <td style="text-align: right;">0.695</td>
-<td style="text-align: left;">134.0937_frag &amp; 199.1208_nl</td>
-<td style="text-align: left;">[C6H14O3]+ &amp; -C10H17NO3</td>
+<td style="text-align: left;">132.0781_frag &amp; 134.0937_frag</td>
+<td style="text-align: left;">[C6H12O3]+ &amp; [C6H14O3]+</td>
 <td style="text-align: right;">0.909</td>
 <td style="text-align: right;">0.667</td>
 </tr>
@@ -563,7 +563,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </div>
 <p>Other opt-in options:</p>
 <ul>
-<li><code>background</code>: spectra of non-target compounds, used only as negatives. Reports the background false-positive rate and the expected false discovery rate at <code>control$prevalence</code>.</li>
+<li><code>background</code>: spectra of non-target compounds, used only as negatives. Reports the background false-positive rate and, with cross-validation (<code>cv_folds</code> or <code>validate = TRUE</code>), the held-out rate and the false discovery rate expected at <code>control$prevalence</code>.</li>
 <li><code>precursor_range = TRUE</code>: adds an <code>MS2PREC</code> range condition.</li>
 <li><code>max_clauses &gt; 1</code>: allows disjunctions of conjunctions.</li>
 <li><code>search = "exhaustive"</code>: removes the heuristic candidate preselection.</li>
@@ -585,9 +585,9 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">ppm =</span> <span class="fl">30.0</span>,</span>
 <span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">intensity_min =</span> <span class="fl">5.0</span></span>
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>)</span>
-<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"                                                                                                                                                       </span></span>
-<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [2] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2PROD=180.0809:TOLERANCEMZ=0.015403:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2NL=241.095:TOLERANCEMZ=0.01:INTENSITYPERCENT=5"</span></span>
-<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [3] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.01:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5"</span></span>
+<span id="cb5-11"><a href="#cb5-11" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.015133:INTENSITYPERCENT=5"                                                                                                                                                       </span></span>
+<span id="cb5-12"><a href="#cb5-12" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [2] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2PROD=180.0809:TOLERANCEMZ=0.015403:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5 AND MS2NL=241.095:TOLERANCEMZ=0.017233:INTENSITYPERCENT=5"</span></span>
+<span id="cb5-13"><a href="#cb5-13" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [3] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323:INTENSITYPERCENT=5 AND MS2NL=171.0935:TOLERANCEMZ=0.015133:INTENSITYPERCENT=5 ||| QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043:INTENSITYPERCENT=5"</span></span>
 <span id="cb5-14"><a href="#cb5-14" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-15"><a href="#cb5-15" aria-hidden="true" tabindex="-1"></a><span class="fu">to_massql</span>(</span>
 <span id="cb5-16"><a href="#cb5-16" aria-hidden="true" tabindex="-1"></a>  <span class="st">"144.0807_frag &amp; 171.0935_nl | 168.0808_frag"</span>,</span>
@@ -596,7 +596,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-19"><a href="#cb5-19" aria-hidden="true" tabindex="-1"></a>  <span class="at">query_sep =</span> <span class="cn">NULL</span></span>
 <span id="cb5-20"><a href="#cb5-20" aria-hidden="true" tabindex="-1"></a>)</span>
 <span id="cb5-21"><a href="#cb5-21" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [[1]]</span></span>
-<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323 AND MS2NL=171.0935:TOLERANCEMZ=0.01"</span></span>
+<span id="cb5-22"><a href="#cb5-22" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [1] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=144.0807:TOLERANCEMZ=0.014323 AND MS2NL=171.0935:TOLERANCEMZ=0.015133"</span></span>
 <span id="cb5-23"><a href="#cb5-23" aria-hidden="true" tabindex="-1"></a><span class="co">#&gt; [2] "QUERY scaninfo(MS2DATA) WHERE MS2PROD=168.0808:TOLERANCEMZ=0.015043"</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 

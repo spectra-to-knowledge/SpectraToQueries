@@ -102,7 +102,7 @@ div.csl-indent {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -359,11 +359,11 @@ div.csl-indent {
 <ul>
 <li><code>skeleton</code>: chemical class identifier.</li>
 <li><code>mcc</code>: Matthews Correlation Coefficient on the input MS2 library.</li>
-<li><code>cv_mcc</code>: optional pooled out-of-fold MCC when <code>cv_folds</code> is supplied (deterministic, stratified, and grouped by <code>cv_group</code> if given).</li>
+<li><code>cv_mcc</code>: optional pooled out-of-fold MCC when <code>cv_folds</code> is supplied (deterministic, stratified, and grouped by <code>cv_group</code>, or by structure when <code>cv_group</code> is <code>NULL</code>).</li>
 <li><code>combined_ions</code>: conjunction (<code>&amp;</code>) of fragments (<code>_frag</code>, m/z) and neutral losses (<code>_nl</code>, Da).</li>
 <li><code>massql</code>: executable <a href="https://mwang87.github.io/MassQueryLanguage_Documentation/">MassQL</a> query (<code>QUERY scaninfo(MS2DATA) WHERE ...</code>).</li>
 </ul>
-<p>With <code>report = "full"</code> (or <code>validate = TRUE</code>), the output adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code>, plus option-specific columns: <code>combined_formulas</code> (<code>feature_mode = "formula"</code>), <code>prec_lo</code> / <code>prec_hi</code> (<code>precursor_range = TRUE</code>), <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>fdr_at_prevalence</code> (<code>background</code> supplied), <code>search_complete</code> (<code>search = "exhaustive"</code>), and validation metrics <code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>, <code>perm_p</code>, <code>perm_q</code>, <code>mcc_ci_lo</code>, and <code>mcc_ci_hi</code> (<code>validate = TRUE</code>).</p>
+<p>With <code>report = "full"</code> (or <code>validate = TRUE</code>), the output adds <code>n_pos</code>, <code>n_structures</code>, <code>tp</code>, <code>fp</code>, <code>fn</code>, <code>tn</code>, <code>precision</code>, and <code>recall</code>, plus option-specific columns: <code>combined_formulas</code> (<code>feature_mode = "formula"</code>), <code>prec_lo</code> / <code>prec_hi</code> (<code>precursor_range = TRUE</code>), <code>bg_n</code> / <code>bg_fp</code> / <code>bg_fpr</code> / <code>cv_bg_fpr</code> / <code>fdr_at_prevalence</code> (<code>background</code> supplied), <code>search_complete</code> (<code>search = "exhaustive"</code>), and validation metrics <code>cv_mcc</code>, <code>cv_mcc_sd</code>, <code>cv_precision</code>, <code>cv_recall</code>, <code>perm_p</code>, <code>perm_q</code>, <code>mcc_ci_lo</code>, and <code>mcc_ci_hi</code> (<code>validate = TRUE</code>).</p>
 <p>Ion expressions, including disjunctions, can be converted directly with <code>to_massql()</code>:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb6"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a>SpectraToQueries<span class="sc">::</span><span class="fu">to_massql</span>(</span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>  <span class="st">"108.0804_frag &amp; (241.095_nl | 144.0807_frag)"</span>,</span>
@@ -379,18 +379,18 @@ div.csl-indent {
 </section>
 <section id="validating-queries" class="level3">
 <h3 class="anchored" data-anchor-id="validating-queries">Validating queries</h3>
-<p>The reported <code>mcc</code> is an in-sample value: the best of many candidate combinations, scored on the library that selected it. Pass <code>validate = TRUE</code> to add grouped cross-validation (<code>cv_mcc</code>, with spectra of one structure kept in the same fold), a label-permutation test (<code>perm_p</code>, <code>perm_q</code>), and bootstrap intervals. <code>cv_folds</code> alone adds only <code>cv_mcc</code> (grouped by <code>cv_group</code> when given):</p>
+<p>The reported <code>mcc</code> is an in-sample value: the best of many candidate combinations, scored on the library that selected it. Pass <code>validate = TRUE</code> to add grouped cross-validation (<code>cv_mcc</code>, with spectra of one structure kept in the same fold), a label-permutation test (<code>perm_p</code>, <code>perm_q</code>), and bootstrap intervals. <code>cv_folds</code> alone adds only <code>cv_mcc</code>, from the same folds:</p>
 <div class="code-copy-outer-scaffold"><div class="sourceCode" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>SpectraToQueries<span class="sc">::</span><span class="fu">spectra_to_queries</span>(<span class="at">export =</span> <span class="cn">NULL</span>, <span class="at">validate =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<p>On the raw MIADB library, the default queries average an in-sample MCC of 0.69 but a cross-validated MCC of 0.17 (<code>data/interim/validation.tsv</code>).</p>
+<p>On the raw MIADB library, the default queries average an in-sample MCC of 0.69 but a cross-validated MCC of 0.20 (<code>data/interim/validation.tsv</code>).</p>
 <p>Opt-in options:</p>
 <ul>
 <li><code>feature_mode = "formula"</code>: subformula-annotated features.</li>
-<li><code>background</code>: non-target negatives, with expected false discovery rate.</li>
+<li><code>background</code>: non-target negatives, with a cross-validated expected false discovery rate.</li>
 <li><code>precursor_range = TRUE</code>: precursor m/z window.</li>
 <li><code>max_clauses</code>: disjunctive rules.</li>
 <li><code>search = "exhaustive"</code>: no heuristic candidate preselection.</li>
 </ul>
-<p>Default arguments reproduce the 0.1.0 queries.</p>
+<p>Default arguments reproduce <code>data/interim/queries.tsv</code>.</p>
 </section>
 <section id="example-data" class="level3">
 <h3 class="anchored" data-anchor-id="example-data">Example data</h3>
