@@ -512,6 +512,22 @@ testthat::test_that("extended arguments are validated", {
   err(control = list(prevalence = 2))
   testthat::expect_identical(stq_control()$n_perm, 99L)
   testthat::expect_identical(stq_control(list(n_perm = 5L))$n_perm, 5L)
+  # Documented defaults
+  testthat::expect_identical(
+    stq_control(),
+    list(
+      cv_folds = 5L,
+      n_perm = 99L,
+      n_boot = 200L,
+      seed = 1L,
+      prevalence = 0.01,
+      formula_ppm = 10,
+      formula_dalton = 0.002,
+      max_nodes = 1e5,
+      precursor_margin = 0,
+      cv_grouping = "structure"
+    )
+  )
   testthat::expect_identical(match_choice(c("a", "b"), "x", c("a", "b")), "a")
   testthat::expect_identical(match_choice("b", "x", c("a", "b")), "b")
 })
