@@ -156,14 +156,23 @@ testthat::test_that("precursor_ion_formula derives and checks ion formulas", {
       precursor_mz = 10
     )
   )
+  # An adduct may remove an element entirely: ethanol [M+H-H2O]+ is C2H5+
+  c2h5 <- formula_mass(c(C = 2L, H = 5L)) - electron_mass()
+  dehydrated <- precursor_ion_formula(
+    inchi = inchi,
+    adduct = "[M+H-H2O]+",
+    precursor_mz = c2h5
+  )
+  testthat::expect_identical(dehydrated$counts[["O"]], 0L)
+  testthat::expect_equal(dehydrated$mz, c2h5)
 })
 
 testthat::test_that("subformula enumeration and RDBE", {
   enum <- enumerate_subformula_cores(c(C = 2L, H = 6L, O = 1L))
   testthat::expect_identical(nrow(enum$cores), 6L)
   testthat::expect_identical(colnames(enum$cores), c("C", "O"))
-  cores <- cbind(C = 6L, N = 1L, Si = 0L, P = 0L, B = 0L, Cl = 1L)
-  testthat::expect_equal(unname(formula_rdbe(cores, 4L)), 6 - 5 / 2 + 1 / 2 + 1)
+  cores <- cbind(C = 6L, N = 1L, Si = 1L, P = 1L, B = 1L, Cl = 1L)
+  testthat::expect_equal(unname(formula_rdbe(cores, 4L)), 7 - 5 / 2 + 3 / 2 + 1)
   testthat::expect_equal(unname(formula_rdbe(cbind(O = 1L), 2L)), 0)
 })
 
@@ -185,6 +194,12 @@ testthat::test_that("annotate_peak_formulas assigns closest valid subformula", {
   co2 <- list(counts = c(C = 1L, O = 2L), charge = 1L)
   co <- formula_mass(c(C = 1L, O = 1L)) - electron_mass()
   testthat::expect_identical(annotate_peak_formulas(co, co2)$formula, "CO")
+  cho <- formula_mass(c(C = 1L, H = 1L, O = 1L)) - electron_mass()
+  testthat::expect_identical(nrow(annotate_peak_formulas(cho, co2)), 0L)
+  # Saturated even-electron ions (RDBE = -0.5) are valid: NH4+ from C2H8N+
+  amine <- list(counts = c(C = 2L, H = 8L, N = 1L), charge = 1L)
+  nh4 <- formula_mass(c(H = 4L, N = 1L)) - electron_mass()
+  testthat::expect_identical(annotate_peak_formulas(nh4, amine)$formula, "H4N")
   # Negative-mode ions add the electron mass
   neg <- list(counts = c(C = 2L, H = 5L, O = 2L), charge = -1L)
   hcoo <- formula_mass(c(C = 1L, H = 1L, O = 2L)) + electron_mass()
