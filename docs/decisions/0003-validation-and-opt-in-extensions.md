@@ -3,11 +3,13 @@
 ## Context
 
 Up to 0.1.0, `spectra_to_queries()` reported one MCC per class: the best of a
-large search (about 2,000 candidate ions on MIADB), scored on the same spectra
+large search (about 1,450 candidate ions on MIADB), scored on the same spectra
 used to choose it. Only the other library classes served as negatives. MIADB has
-321 spectra from 271 structures. Only 21 classes have at least 5 spectra, and
-several of those rest on two or three structures. No out-of-sample estimate,
-null model, or false-positive estimate on non-target compounds was available.
+321 spectra from 274 structures (distinct InChI formula, connectivity and
+hydrogen layers, the grouping `structure_groups()` uses; 271 by formula and
+connectivity alone). Only 21 classes have at least 5 spectra, and three of those
+rest on three structures. No out-of-sample estimate, null model, or
+false-positive estimate on non-target compounds was available.
 
 ## Decision
 
@@ -16,9 +18,9 @@ null model, or false-positive estimate on non-target compounds was available.
   - scoring: `precompute_ion_hits()`;
   - learning: `learn_rules()`.
 
-  Validation can therefore refit or rerun each stage. Default arguments call the
-  0.1.0 functions with the same inputs, so the bundled reference tables stay
-  byte-identical.
+  Validation can therefore refit or rerun each stage. Default arguments run the
+  0.1.0 method; the bundled reference tables differ from 0.1.0 only through the
+  neutral-loss window of ADR 0001.
 
 - **Cross-validation by structure** (`cross_validate_rules()`):
   - It builds on the `cv_folds` / `cv_group` API: folds come from the
@@ -67,24 +69,32 @@ null model, or false-positive estimate on non-target compounds was available.
   of 1.5 ppm.
 
 - **Precursor range** is emitted as `MS2PREC=<center>:TOLERANCEMZ=<half-width>`,
-  with range bounds rounded outward to 1e-4 Da. The variable form
+  with range bounds rounded outward to 1e-4 Da and the half-width widened by
+  1e-6 Da, because `massql` bounds are open. The variable form
   `MS2PREC=X AND X=range(min=, max=)` is not used: upstream `massql` matches
   every in-range precursor value with its default 0.1 Da tolerance, so
   precursors up to 0.1 Da outside the range also match.
 
 - **MassQL parity.** `tools/massql_parity.py` runs the emitted queries with
   upstream `massql` and compares hit counts with `tp + fp` (21 of 21 for the
-  default MIADB queries).
+  default raw MIADB queries; the grouped MGF needs a `PEPMASS` field before
+  `massql` reads its precursors, after which 17 of 17 agree).
+
+- **Expected FDR from held-out data.** With `background`, `fdr_at_prevalence`
+  combines the pooled out-of-fold recall with the out-of-fold background
+  false-positive rate, estimated as `(fp + 1) / (n + 1)` like `perm_p`, so a
+  rule with no background hit does not report an FDR of zero. It is `NA` when no
+  cross-validation runs. `bg_fpr` remains the in-sample ratio.
 
 ## Consequences
 
-- Reported in-sample MCC is unchanged. Validated reports show it is optimistic.
-  On raw MIADB, mean MCC is 0.69 in-sample, 0.31 with spectrum-level CV, and
-  about 0.17 with structure-level CV.
+- Validated reports show the in-sample MCC is optimistic. On raw MIADB, mean MCC
+  is 0.69 in-sample, 0.30 with spectrum-level CV, and about 0.20 with
+  structure-level CV.
 - Richer options raise in-sample MCC but not cross-validated MCC. Exhaustive
-  search with at most 3 ions reaches a mean in-sample MCC of 0.707, above mRMR
-  plus Branch-and-Bound with up to 10 ions (0.688), yet its cross-validated MCC
-  is lower (0.137 vs 0.171). Exhaustive search is also expensive in validation
+  search with at most 3 ions reaches a mean in-sample MCC of 0.716, above mRMR
+  plus Branch-and-Bound with up to 10 ions (0.695), yet its cross-validated MCC
+  is lower (0.182 vs 0.198). Exhaustive search is also expensive in validation
   because every permutation reruns it.
 
 ## Alternatives Rejected or Deferred
