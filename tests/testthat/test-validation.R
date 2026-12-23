@@ -343,6 +343,37 @@ testthat::test_that("cross-validation handles absent rules and background", {
   testthat::expect_false(anyNA(res$cv_mcc))
 })
 
+testthat::test_that("cv_mcc_sd is the spread of the per-fold MCC", {
+  # One A spectrum lacks the marker, so one fold scores 2 of 3 positives
+  # (MCC 0.7071) and the other is perfect
+  mz <- c(
+    rep(list(c(150.123, 300.5)), 5L),
+    list(300.5),
+    rep(list(c(250.234, 300.5)), 6L)
+  )
+  df <- make_spectra_df(
+    skeleton = rep(c("A", "B"), each = 6L),
+    mz = mz,
+    precursorMz = rep(400, 12L)
+  )
+  df$GRP <- paste0("g", seq_len(12L))
+  res <- spectra_to_queries(
+    df,
+    export = NULL,
+    n_skel_min = 6L,
+    n_spec_min = 2L,
+    ppm = 0,
+    validate = TRUE,
+    cv_folds = 2L,
+    cv_group = "GRP",
+    control = list(n_perm = 1L, n_boot = 2L)
+  )
+  a <- res[res$skeleton == "A", ]
+  testthat::expect_equal(a$cv_mcc_sd, round(stats::sd(c(1, sqrt(0.5))), 4L))
+  testthat::expect_equal(a$cv_recall, round(5 / 6, 4L))
+  testthat::expect_identical(res$cv_mcc_sd[res$skeleton == "B"], 0)
+})
+
 testthat::test_that("cv reports zero hits when a fold learns no rule", {
   df <- make_planted_df(n_per = 5L)
   lib <- prepare_library_spectra(load_input_spectra(df))

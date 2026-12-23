@@ -113,6 +113,11 @@ testthat::test_that("rule_hits and precursor masks evaluate DNF rules", {
     precursor_range_mask(qd$precursor_mz, c(NA, NA)),
     rep(TRUE, 4L)
   )
+  # Both ends of the range are included
+  testthat::expect_identical(
+    precursor_range_mask(c(99.9999, 100, 200, 200.0001), c(100, 200)),
+    c(FALSE, TRUE, TRUE, FALSE)
+  )
   testthat::expect_identical(
     learn_precursor_range(c(NA, 300), c(TRUE, FALSE), 0.01, 0, 0),
     c(NA_real_, NA_real_)
