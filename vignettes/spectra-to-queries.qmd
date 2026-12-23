@@ -186,7 +186,8 @@ knitr::kable(
 Other opt-in options:
 
 - `background`: spectra of non-target compounds, used only as negatives. Reports
-  the background false-positive rate and the expected false discovery rate at
+  the background false-positive rate and, with cross-validation (`cv_folds` or
+  `validate = TRUE`), the held-out rate and the false discovery rate expected at
   `control$prevalence`.
 - `precursor_range = TRUE`: adds an `MS2PREC` range condition.
 - `max_clauses > 1`: allows disjunctions of conjunctions.

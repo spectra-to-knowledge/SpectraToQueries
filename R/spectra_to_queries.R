@@ -1,7 +1,9 @@
 #' @title Assemble the output table from fitted rules
 #' @description Returns the basic four columns, or with `p$report == "full"`
 #'   the confusion counts on all scored spectra, precision, recall and the
-#'   columns of the enabled options, plus validation columns when supplied.
+#'   columns of the enabled options. `validation` is the cross-validation (or
+#'   full validation) table; it supplies the held-out background columns and,
+#'   under `p$validate`, the validation columns.
 #' @keywords internal
 #' @noRd
 format_report <- function(fit, p, validation = NULL) {
@@ -70,11 +72,14 @@ format_report <- function(fit, p, validation = NULL) {
     out$bg_n <- as.integer(bg_counts[, 1L])
     out$bg_fp <- as.integer(bg_counts[, 2L])
     out$bg_fpr <- safe_ratio(out$bg_fp, out$bg_n)
-    out$fdr_at_prevalence <- expected_fdr(
-      out$bg_fpr,
-      out$recall,
-      p$control$prevalence
-    )
+    held <- match(out$skeleton, validation$skeleton)
+    for (cl in c("cv_bg_fpr", "fdr_at_prevalence")) {
+      out[[cl]] <- if (is.null(validation)) {
+        rep(NA_real_, n)
+      } else {
+        validation[[cl]][held]
+      }
+    }
   }
   if (identical(p$search, "exhaustive")) {
     out$search_complete <- as.logical(rules$search_complete)
@@ -270,16 +275,21 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   Default is `FALSE`.
 #' @param background Optional non-target spectra (`Spectra`, `data.frame`, or
 #'   MGF path) used only as negatives during learning and evaluation, so rules
-#'   avoid matching compounds outside the library. Adds columns `bg_n`,
-#'   `bg_fp`, `bg_fpr`, and `fdr_at_prevalence` (expected false discovery rate
-#'   at prevalence `control$prevalence`) to full reports.
+#'   avoid matching compounds outside the library. Adds to full reports the
+#'   in-sample columns `bg_n`, `bg_fp`, and `bg_fpr`, and the cross-validated
+#'   columns `cv_bg_fpr` (false-positive rate on held-out background spectra)
+#'   and `fdr_at_prevalence`: the false discovery rate expected at class
+#'   prevalence `control$prevalence`, from the held-out recall and the held-out
+#'   background false-positive rate estimated as `(fp + 1) / (n + 1)`, so that
+#'   no observed false positive does not read as a rate of zero. Both are `NA`
+#'   without cross-validation (`cv_folds` or `validate = TRUE`).
 #' @param report `"basic"` (default) returns `skeleton`, `mcc`,
 #'   `combined_ions`, `massql`. `"full"` adds the class size `n_pos`, the
 #'   number of distinct structures `n_structures`, confusion counts over all
 #'   scored spectra (`tp`, `fp`, `fn`, `tn`), `precision`, `recall`, and
 #'   mode-specific columns: `combined_formulas` (`feature_mode = "formula"`),
 #'   `prec_lo` / `prec_hi` (`precursor_range = TRUE`), `bg_n` / `bg_fp` /
-#'   `bg_fpr` / `fdr_at_prevalence` (`background` supplied), and
+#'   `bg_fpr` / `cv_bg_fpr` / `fdr_at_prevalence` (`background` supplied), and
 #'   `search_complete` (`search = "exhaustive"`).
 #' @param validate Logical; if `TRUE` (implies `report = "full"`), adds
 #'   out-of-sample and significance estimates: grouped stratified
@@ -431,7 +441,6 @@ spectra_to_queries <- function(
   fit <- fit_queries(lib, bg, p)
   fit$groups <- structure_groups(lib)
   validation <- NULL
-  cv_mcc <- NULL
   if (validate && nrow(fit$rules) > 0L) {
     log_step(verbose, "Validating queries.")
     validation <- validate_rules(lib, bg, fit, p)
@@ -444,16 +453,16 @@ spectra_to_queries <- function(
       if (!is.null(cv_group)) paste0(" grouped by `", cv_group, "`") else "",
       "."
     )
-    cv_mcc <- cross_validate_rules(
+    validation <- cross_validate_rules(
       lib,
       bg,
       fit,
       p,
       cv_groups(lib, fit, p)
-    )$cv_mcc
+    )
   }
   write_query_table(
-    add_cv_column(format_report(fit, p, validation), p, cv_mcc),
+    add_cv_column(format_report(fit, p, validation), p, validation$cv_mcc),
     export
   )
 }

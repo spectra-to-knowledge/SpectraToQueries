@@ -142,9 +142,14 @@ Default is \code{FALSE}.}
 
 \item{background}{Optional non-target spectra (\code{Spectra}, \code{data.frame}, or
 MGF path) used only as negatives during learning and evaluation, so rules
-avoid matching compounds outside the library. Adds columns \code{bg_n},
-\code{bg_fp}, \code{bg_fpr}, and \code{fdr_at_prevalence} (expected false discovery rate
-at prevalence \code{control$prevalence}) to full reports.}
+avoid matching compounds outside the library. Adds to full reports the
+in-sample columns \code{bg_n}, \code{bg_fp}, and \code{bg_fpr}, and the cross-validated
+columns \code{cv_bg_fpr} (false-positive rate on held-out background spectra)
+and \code{fdr_at_prevalence}: the false discovery rate expected at class
+prevalence \code{control$prevalence}, from the held-out recall and the held-out
+background false-positive rate estimated as \code{(fp + 1) / (n + 1)}, so that
+no observed false positive does not read as a rate of zero. Both are \code{NA}
+without cross-validation (\code{cv_folds} or \code{validate = TRUE}).}
 
 \item{report}{\code{"basic"} (default) returns \code{skeleton}, \code{mcc},
 \code{combined_ions}, \code{massql}. \code{"full"} adds the class size \code{n_pos}, the
@@ -152,7 +157,7 @@ number of distinct structures \code{n_structures}, confusion counts over all
 scored spectra (\code{tp}, \code{fp}, \code{fn}, \code{tn}), \code{precision}, \code{recall}, and
 mode-specific columns: \code{combined_formulas} (\code{feature_mode = "formula"}),
 \code{prec_lo} / \code{prec_hi} (\code{precursor_range = TRUE}), \code{bg_n} / \code{bg_fp} /
-\code{bg_fpr} / \code{fdr_at_prevalence} (\code{background} supplied), and
+\code{bg_fpr} / \code{cv_bg_fpr} / \code{fdr_at_prevalence} (\code{background} supplied), and
 \code{search_complete} (\code{search = "exhaustive"}).}
 
 \item{validate}{Logical; if \code{TRUE} (implies \code{report = "full"}), adds

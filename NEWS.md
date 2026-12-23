@@ -42,6 +42,12 @@ byte-identical).
 
 ## Bug fixes & hardening
 
+- `fdr_at_prevalence` is now cross-validated: it combines the held-out recall
+  with the held-out background false-positive rate (new column `cv_bg_fpr`),
+  estimated as `(fp + 1) / (n + 1)` so that no observed false positive no longer
+  gives an expected FDR of zero. It is `NA` without `cv_folds` or
+  `validate = TRUE`. It previously used in-sample recall and the in-sample rate
+  on background spectra the rule had been trained against.
 - Peaks with zero intensity no longer count as present when queries are scored,
   matching upstream `massql`.
 - Fixed `search_best_conjunction()` to guard empty candidate lists and retain

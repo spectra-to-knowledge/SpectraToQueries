@@ -130,7 +130,7 @@ With `report = "full"` (or `validate = TRUE`), the output adds `n_pos`,
 `n_structures`, `tp`, `fp`, `fn`, `tn`, `precision`, and `recall`, plus
 option-specific columns: `combined_formulas` (`feature_mode = "formula"`),
 `prec_lo` / `prec_hi` (`precursor_range = TRUE`), `bg_n` / `bg_fp` / `bg_fpr` /
-`fdr_at_prevalence` (`background` supplied), `search_complete`
+`cv_bg_fpr` / `fdr_at_prevalence` (`background` supplied), `search_complete`
 (`search = "exhaustive"`), and validation metrics `cv_mcc`, `cv_mcc_sd`,
 `cv_precision`, `cv_recall`, `perm_p`, `perm_q`, `mcc_ci_lo`, and `mcc_ci_hi`
 (`validate = TRUE`).
@@ -173,7 +173,8 @@ but a cross-validated MCC of 0.17 (`data/interim/validation.tsv`).
 Opt-in options:
 
 - `feature_mode = "formula"`: subformula-annotated features.
-- `background`: non-target negatives, with expected false discovery rate.
+- `background`: non-target negatives, with a cross-validated expected false
+  discovery rate.
 - `precursor_range = TRUE`: precursor m/z window.
 - `max_clauses`: disjunctive rules.
 - `search = "exhaustive"`: no heuristic candidate preselection.

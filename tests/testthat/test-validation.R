@@ -308,23 +308,32 @@ testthat::test_that("cross-validation handles absent rules and background", {
     precursorMz = rep(400, 4L)
   )
   bg$SKELETON <- NULL
-  res <- spectra_to_queries(
+  args <- list(
     spectra = df,
     export = NULL,
     n_skel_min = 5L,
     n_spec_min = 2L,
     ppm = 0,
     background = bg,
-    validate = TRUE,
+    report = "full",
     control = list(n_perm = 2L, n_boot = 3L, cv_folds = 5L, prevalence = 0.1)
   )
+  res <- do.call(spectra_to_queries, c(args, list(validate = TRUE)))
   testthat::expect_true(all(res$bg_n == 4L))
   testthat::expect_true(all(res$bg_fp == 1L))
   testthat::expect_equal(res$bg_fpr, rep(0.25, 3L))
+  # The FDR uses held-out recall and the held-out background false-positive
+  # rate (fp + 1) / (n + 1), so it is never 0
+  fpr <- (res$cv_bg_fpr * 4 + 1) / 5
   testthat::expect_equal(
     res$fdr_at_prevalence,
-    0.25 * 0.9 / (0.25 * 0.9 + res$recall * 0.1)
+    fpr * 0.9 / (fpr * 0.9 + res$cv_recall * 0.1)
   )
+  testthat::expect_true(all(res$fdr_at_prevalence > 0))
+  plain <- do.call(spectra_to_queries, c(args, list(cv_folds = 5L)))
+  testthat::expect_identical(plain$fdr_at_prevalence, res$fdr_at_prevalence)
+  in_sample <- do.call(spectra_to_queries, args)
+  testthat::expect_true(all(is.na(in_sample$fdr_at_prevalence)))
   # With 5 folds and 5 spectra per class, each fold holds one positive and
   # training keeps 4 >= max(2, floor(5 * 4 / 5)) positives.
   testthat::expect_false(anyNA(res$cv_mcc))
@@ -563,7 +572,15 @@ testthat::test_that("validate checks control$cv_folds and empty CV", {
   testthat::expect_identical(nrow(cv_empty), 0L)
   testthat::expect_identical(
     colnames(cv_empty),
-    c("skeleton", "cv_mcc", "cv_mcc_sd", "cv_precision", "cv_recall")
+    c(
+      "skeleton",
+      "cv_mcc",
+      "cv_mcc_sd",
+      "cv_precision",
+      "cv_recall",
+      "cv_bg_fpr",
+      "fdr_at_prevalence"
+    )
   )
   # Bootstrap records NA on 0-positive/all-positive draws and returns NA CI
   # when all draws are degenerate

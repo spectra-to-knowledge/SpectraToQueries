@@ -211,9 +211,13 @@ subset_query_data <- function(qd, idx) {
 #'   split (with `n_skel_min` scaled by `(k - 1) / k`, at least 2) and scores
 #'   each class rule on the held-out split. Folds come from
 #'   `assign_grouped_folds()`; background spectra are dealt to folds
-#'   round-robin, so cross-validation uses no random numbers.
+#'   round-robin, so cross-validation uses no random numbers. With background
+#'   spectra, `fdr_at_prevalence` combines the held-out recall with the
+#'   held-out background false-positive rate `(fp + 1) / (n + 1)`, which stays
+#'   positive when no background spectrum is hit.
 #' @return `data.frame` with `skeleton`, `cv_mcc`, `cv_mcc_sd`,
-#'   `cv_precision`, `cv_recall`.
+#'   `cv_precision`, `cv_recall`, `cv_bg_fpr`, `fdr_at_prevalence` (the last
+#'   two `NA` without background spectra).
 #' @keywords internal
 #' @noRd
 cross_validate_rules <- function(lib, bg, fit, p, groups) {
@@ -225,6 +229,8 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
       cv_mcc_sd = numeric(0),
       cv_precision = numeric(0),
       cv_recall = numeric(0),
+      cv_bg_fpr = numeric(0),
+      fdr_at_prevalence = numeric(0),
       stringsAsFactors = FALSE,
       row.names = NULL
     ))
@@ -245,6 +251,8 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
     ncol = 4L,
     dimnames = list(classes, c("tp", "fp", "fn", "tn"))
   )
+  bg_fp <- numeric(length(classes))
+  bg_n <- 0
   fold_mcc <- matrix(NA_real_, nrow = length(classes), ncol = k)
   for (f in seq_len(k)) {
     train <- which(folds != f)
@@ -280,6 +288,8 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
       dalton = p$dalton,
       ppm = p$ppm
     )
+    is_bg <- test_qd$skeleton == background_label()
+    bg_n <- bg_n + sum(is_bg)
     for (ci in seq_along(classes)) {
       s <- classes[[ci]]
       r <- match_pos[[ci]]
@@ -298,6 +308,7 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
       pos <- test_qd$skeleton == s
       cnt <- c(sum(h & pos), sum(h & !pos), sum(!h & pos), sum(!h & !pos))
       pooled[ci, ] <- pooled[ci, ] + cnt
+      bg_fp[ci] <- bg_fp[ci] + sum(h & is_bg)
       if (any(pos)) {
         fold_mcc[ci, f] <- calc_mcc_vec(
           cnt[[1L]],
@@ -309,6 +320,13 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
     }
   }
   n_pos <- pooled[, "tp"] + pooled[, "fn"]
+  bg_n <- rep(bg_n, length(classes))
+  fdr <- expected_fdr(
+    (bg_fp + 1) / (bg_n + 1),
+    safe_ratio(pooled[, "tp"], n_pos),
+    p$control$prevalence
+  )
+  fdr[bg_n == 0] <- NA_real_
   data.frame(
     skeleton = classes,
     cv_mcc = round(
@@ -327,6 +345,8 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
       p$decimals
     ),
     cv_recall = round(safe_ratio(pooled[, "tp"], n_pos), p$decimals),
+    cv_bg_fpr = safe_ratio(bg_fp, bg_n),
+    fdr_at_prevalence = fdr,
     stringsAsFactors = FALSE,
     row.names = NULL
   )
