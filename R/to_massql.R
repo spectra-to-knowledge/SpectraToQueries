@@ -390,11 +390,12 @@ format_massql_single <- function(
 #'   Default is `30.0`.
 #' @param intensity_min Minimal relative intensity threshold in percent
 #'   (`INTENSITYPERCENT`). Omitted when `<= 0`. Default is `0.0`.
-#' @param precursor_range Optional closed precursor m/z range restricting every
-#'   query, emitted as `MS2PREC=X AND X=range(min=lo, max=hi)`: either a
-#'   numeric vector `c(lo, hi)` applied to all queries, or a two-column numeric
-#'   matrix with one row per query (rows containing `NA` add no condition).
-#'   Default is `NULL` (no precursor condition).
+#' @param precursor_range Optional precursor m/z range restricting every
+#'   query, emitted as `MS2PREC=(lo + hi) / 2:TOLERANCEMZ=(hi - lo) / 2`
+#'   (MassQL excludes the two bounds): either a numeric vector `c(lo, hi)`
+#'   applied to all queries, or a two-column numeric matrix with one row per
+#'   query (rows containing `NA` add no condition). Default is `NULL` (no
+#'   precursor condition).
 #' @param query_sep Separator string used to join independent MassQL queries
 #'   from unfactorable disjunctions (default `" ||| "`, the GNPS/MassQL batch
 #'   separator), or `NULL` to return a `list` of character vectors of standalone
@@ -521,9 +522,9 @@ format_precursor_clauses <- function(precursor_range, n) {
   }
   for (i in which(set)) {
     out[[i]] <- sprintf(
-      "MS2PREC=X AND X=range(min=%s, max=%s)",
-      fmt_num(rng[i, 1L]),
-      fmt_num(rng[i, 2L])
+      "MS2PREC=%s:TOLERANCEMZ=%s",
+      fmt_num((rng[i, 1L] + rng[i, 2L]) / 2),
+      fmt_num((rng[i, 2L] - rng[i, 1L]) / 2)
     )
   }
   out

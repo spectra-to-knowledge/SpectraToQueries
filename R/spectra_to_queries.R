@@ -265,8 +265,9 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   rounded MCC strictly improves. Default is `1L` (pure conjunctions).
 #' @param precursor_range Logical; if `TRUE`, each rule also requires the
 #'   precursor m/z to lie within the class precursor range (widened by the
-#'   m/z tolerance and `control$precursor_margin`), emitted as
-#'   `MS2PREC=X AND X=range(min=, max=)`. Default is `FALSE`.
+#'   m/z tolerance and `control$precursor_margin`), emitted as an `MS2PREC`
+#'   condition centered on the range with `TOLERANCEMZ` set to its half-width.
+#'   Default is `FALSE`.
 #' @param background Optional non-target spectra (`Spectra`, `data.frame`, or
 #'   MGF path) used only as negatives during learning and evaluation, so rules
 #'   avoid matching compounds outside the library. Adds columns `bg_n`,

@@ -136,8 +136,9 @@ rounded MCC strictly improves. Default is \code{1L} (pure conjunctions).}
 
 \item{precursor_range}{Logical; if \code{TRUE}, each rule also requires the
 precursor m/z to lie within the class precursor range (widened by the
-m/z tolerance and \code{control$precursor_margin}), emitted as
-\verb{MS2PREC=X AND X=range(min=, max=)}. Default is \code{FALSE}.}
+m/z tolerance and \code{control$precursor_margin}), emitted as an \code{MS2PREC}
+condition centered on the range with \code{TOLERANCEMZ} set to its half-width.
+Default is \code{FALSE}.}
 
 \item{background}{Optional non-target spectra (\code{Spectra}, \code{data.frame}, or
 MGF path) used only as negatives during learning and evaluation, so rules

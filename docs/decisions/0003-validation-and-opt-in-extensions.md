@@ -66,9 +66,11 @@ null model, or false-positive estimate on non-target compounds was available.
   candidates. On MIADB, 317 of 321 spectra pass, with a median precursor error
   of 1.5 ppm.
 
-- **Precursor range** is emitted as `MS2PREC=X AND X=range(min=, max=)`. The
-  syntax was checked with the upstream `massql` parser, and range bounds are
-  rounded outward to 1e-4 Da.
+- **Precursor range** is emitted as `MS2PREC=<center>:TOLERANCEMZ=<half-width>`,
+  with range bounds rounded outward to 1e-4 Da. The variable form
+  `MS2PREC=X AND X=range(min=, max=)` is not used: upstream `massql` matches
+  every in-range precursor value with its default 0.1 Da tolerance, so
+  precursors up to 0.1 Da outside the range also match.
 
 - **MassQL parity.** `tools/massql_parity.py` runs the emitted queries with
   upstream `massql` and compares hit counts with `tp + fp` (21 of 21 for the

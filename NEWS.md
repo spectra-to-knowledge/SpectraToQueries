@@ -85,7 +85,7 @@ byte-identical).
 - `max_clauses` learns disjunctions of conjunctions (`A & B | C`), emitted as
   MassQL `OR` conditions or `" ||| "`-joined queries.
 - `precursor_range = TRUE` restricts each rule to the class precursor range,
-  emitted as `MS2PREC=X AND X=range(min=, max=)`.
+  emitted as `MS2PREC=<center>:TOLERANCEMZ=<half-width>`.
 - `class_col` selects the label column, and `control` groups advanced settings.
 - `to_massql()` gains `precursor_range`.
 - `tools/massql_parity.py` checks that emitted queries reproduce internal hit
