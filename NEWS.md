@@ -42,6 +42,8 @@ byte-identical).
 
 ## Bug fixes & hardening
 
+- Peaks with zero intensity no longer count as present when queries are scored,
+  matching upstream `massql`.
 - Fixed `search_best_conjunction()` to guard empty candidate lists and retain
   shortest-length ties when the admissible upper bound equals the current best
   rounded MCC.

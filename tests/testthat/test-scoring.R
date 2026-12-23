@@ -795,7 +795,7 @@ testthat::test_that("forward mRMR, intensity bounds, and tie-breaks hold", {
     }
   }
 
-  # At intensity_min = 0, drop NA/NaN/Inf/negative intensities, keep 0.0
+  # At intensity_min = 0, drop NA/NaN/Inf/negative/zero intensities
   sp_bad_int <- Spectra::Spectra(make_spectra_df(
     c("A", "B"),
     list(c(100.0, 120.0, 140.0, 160.0, 180.0, 200.0), c(100.0, 200.0)),
@@ -804,7 +804,7 @@ testthat::test_that("forward mRMR, intensity bounds, and tie-breaks hold", {
   ))
   testthat::expect_identical(
     prepare_query_data(sp_bad_int, intensity_min = 0.0)$mz,
-    list(c(180.0, 200.0), 200.0)
+    list(200.0, 200.0)
   )
 
   # extract_candidate_ions ignores NA entries in merged_mat
@@ -1104,7 +1104,7 @@ testthat::test_that("dedup_binary_cols matches duplicated(..., MARGIN = 2L)", {
 })
 
 testthat::test_that("scoring and deduplication handle edge boundaries", {
-  # prepare_query_data: 0-intensity kept at 0; 1-peak kept when > 0
+  # prepare_query_data: 0-intensity is no peak; 1-peak kept when > 0
   df_q <- make_spectra_df(
     c("A", "B"),
     list(c(100.0, 200.0), 150.0),
@@ -1114,7 +1114,7 @@ testthat::test_that("scoring and deduplication handle edge boundaries", {
   sp_q <- Spectra::Spectra(df_q)
   testthat::expect_identical(
     prepare_query_data(sp_q, 0.0)$mz[[1L]],
-    c(100.0, 200.0)
+    200.0
   )
   testthat::expect_identical(
     unname(prepare_query_data(sp_q, 50.0)$mz[[2L]]),

@@ -6,8 +6,9 @@
 #'   `SKELETON` labels. Pass `FALSE` for background spectra.
 #' @description Extracts m/z, precursor m/z, and optionally normalized
 #'   skeleton labels once as plain R vectors/lists so query precomputation
-#'   avoids repeated S4 dispatch. When `intensity_min > 0`, keeps peaks with
-#'   `>= intensity_min`, matching MassQL `INTENSITYPERCENT=`.
+#'   avoids repeated S4 dispatch. Keeps peaks with finite positive intensity,
+#'   and when `intensity_min > 0` only those `>= intensity_min`, matching
+#'   MassQL `INTENSITYPERCENT=`.
 #' @keywords internal
 #' @noRd
 prepare_query_data <- function(
@@ -23,7 +24,7 @@ prepare_query_data <- function(
     }
     mz_v <- x[, 1L]
     int_v <- x[, 2L]
-    fin <- is.finite(mz_v) & is.finite(int_v) & int_v >= 0
+    fin <- is.finite(mz_v) & is.finite(int_v) & int_v > 0
     if (!any(fin)) {
       return(numeric(0))
     }
@@ -31,9 +32,6 @@ prepare_query_data <- function(
       return(mz_v[fin])
     }
     max_int <- max(int_v[fin])
-    if (max_int <= 0) {
-      return(numeric(0))
-    }
     mz_v[fin & (relative_intensity_pct(int_v, max_int) >= intensity_min)]
   })
   out <- list(

@@ -33,10 +33,11 @@ queries run in upstream `massql`:
 - **Configurable batch separator** (`to_massql()`): default
   `query_sep = " ||| "` and return a `list` of standalone query vectors when
   `query_sep = NULL`.
+- **Positive intensities only** (`prepare_query_data()`): peaks with zero
+  intensity are not matched, as in `massql`.
 - **Documented upstream differences**: open vs. closed m/z bounds (`>` / `<` in
-  `massql` 2026.3.14 vs. `<=` here), `1e-6` Da ceiling and `OR`-group max-m/z
-  window on `MS2PROD`, and positive intensity requirement in `massql` when
-  `INTENSITYPERCENT` is omitted remain documented in `?to_massql`.
+  `massql` 2026.3.14 vs. `<=` here) and the `1e-6` Da ceiling and `OR`-group
+  max-m/z window on `MS2PROD` remain documented in `?to_massql`.
 
 ## Consequences
 

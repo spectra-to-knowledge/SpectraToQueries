@@ -359,17 +359,16 @@ format_massql_single <- function(
 #'   - `dalton == 0`, `ppm == 0`: `TOLERANCEMZ=0`.
 #'
 #'   [spectra_to_queries()] computes MCC with the same windows (for `MS2NL`,
-#'   `dalton`, or `nl * ppm / 1e6` when `dalton == 0`) and filters peaks with
-#'   relative intensity `>= intensity_min` when `intensity_min > 0`, matching
-#'   the emitted `INTENSITYPERCENT=` qualifier. Remaining boundary differences
-#'   from upstream `massql` (2026.3.14):
+#'   `dalton`, or `nl * ppm / 1e6` when `dalton == 0`), ignores peaks without
+#'   positive intensity as MassQL does, and filters peaks with relative
+#'   intensity `>= intensity_min` when `intensity_min > 0`, matching the
+#'   emitted `INTENSITYPERCENT=` qualifier. Remaining boundary differences from
+#'   upstream `massql` (2026.3.14):
 #'   - Both `MS2PROD` and `MS2NL` use strict open m/z bounds (`>` and `<`) in
 #'     MassQL where the pipeline uses closed bounds (`<=`); consequently,
 #'     `TOLERANCEMZ=0` (`dalton == 0`, `ppm == 0`) matches no peaks in MassQL.
 #'   - When `dalton > 0`, `MS2PROD` `TOLERANCEMZ` is rounded up to 1e-6 Da
 #'     and `OR` groups use the window of their largest m/z.
-#'   - Upstream `massql` requires strictly positive peak intensities when
-#'     `INTENSITYPERCENT` is omitted.
 #'
 #'   Expressions are expanded to disjunctive normal form and absorbed
 #'   (`A | (A & B) = A`). When all clauses share a common conjunction and differ
