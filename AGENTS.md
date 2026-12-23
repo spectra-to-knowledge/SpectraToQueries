@@ -1,63 +1,65 @@
 # AGENTS.md
 
 Instructions for coding agents working in `SpectraToQueries` (`R >= 4.5.0`).
-Human contributor and testing guides live in [CONTRIBUTING.md](CONTRIBUTING.md)
-and [TESTING.md](TESTING.md). Keep human-facing files independent: never
-reference `AGENTS.md` or `.agents/` from human docs, `R/`, `man/`, or
-`vignettes/`.
+Human guides are [CONTRIBUTING.md](CONTRIBUTING.md) and
+[TESTING.md](TESTING.md); never reference `AGENTS.md` or `.agents/` from human
+docs, `R/`, `man/`, or `vignettes/`.
 
-## Verification Commands (Cheapest First)
+## Verify (cheapest first)
 
-1. Static formatting and linting (CLI, fast):
-   - `air format --check .`
-   - `jarl check .`
-   - `tombi lint .`
-   - `panache --no-cache format --check . && panache lint .`
-2. R package lint and spelling (load workspace first so `lintr` sees internal
-   helpers):
-   - `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); stopifnot(length(lintr::lint_package()) == 0L, nrow(spelling::spell_check_package()) == 0L)'`
-3. Targeted single test file:
-   - `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); testthat::test_file("tests/testthat/test-architecture.R", stop_on_failure = TRUE)'`
-4. Full test suite and pre-commit gate:
-   - `Rscript --vanilla -e 'testthat::test_local(stop_on_failure = TRUE)'`
-   - `prek run --all-files`
-5. Coverage and tarball check (before finishing substantial work):
-   - `Rscript --vanilla -e 'cov <- covr::package_coverage(); stopifnot(covr::percent_coverage(cov) >= 100)'`
+1. `air format --check . && jarl check . && tombi lint .`
+2. `Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE); stopifnot(length(lintr::lint_package()) == 0L, nrow(spelling::spell_check_package()) == 0L)'`
+3. `Rscript --vanilla -e 'testthat::test_local(stop_on_failure = TRUE)'`
+   (`filter = "to_massql"` runs one file)
+4. `prek run --all-files` (also formats and lints Markdown with `panache`)
+5. Before finishing substantial work:
+   - `Rscript --vanilla -e 'stopifnot(covr::percent_coverage(covr::package_coverage()) >= 100)'`
    - `R CMD build . && R CMD check --no-manual SpectraToQueries_*.tar.gz`
 
-## Repository Map
+## Map
 
-- `R/`: Package source in topological `Collate` order
-  (`SpectraToQueries-package.R`, `data.R`, `input_checks.R`, `mcc.R`,
-  `preprocess_spectra.R`, `query_hits.R`, `spectra_io.R`, `to_massql.R`,
-  `feature_matrix.R`, `annotate_formula.R`, `select_candidates.R`,
-  `search_combinations.R`, `learn_rules.R`, `cross_validation.R`, `validate.R`,
-  `spectra_to_queries.R`).
-- `tests/testthat/`: `test-architecture.R`, `test-to_massql.R`,
-  `test-preprocessing.R`, `test-scoring.R`, `test-pipeline.R`,
-  `test-properties.R`, `test-formula.R`, `test-learn.R`, `test-validation.R`,
-  and `helper-spectra.R`.
-- `data/` & `data-raw/`: `mia_spectra_df.rda`, `mia_spectra_grouped_df.rda`, and
-  `data-raw/generate_spectra_data.R` reading `data/source/spectra/*.mgf`.
-- `data/interim/`: Checked-in reference outputs `queries.tsv`,
-  `queries-grouped.tsv`, `validation.tsv`, and `validation-grouped.tsv`.
-- `tools/massql_parity.py`: Optional check of emitted queries against upstream
-  Python `massql` (excluded from the tarball).
-- `man/`: Public roxygen `.Rd` pages only (5 `.Rd` files) plus
-  `man/figures/logo.svg`.
-- `vignettes/`: `spectra-to-queries.qmd` (excluded from tarball via
-  `.Rbuildignore`, built by `altdoc` on CI).
-- `.github/workflows/`: CI for `R-CMD-check`, `format-check`, `test-coverage`
-  (`100%`), `external-use`, `altdoc`, `archive-github-pages`, `clear-cache`,
-  `r-license-report`, and `update-citation-cff`.
+- `R/`: source, in the `Collate` order of `DESCRIPTION` (no forward references
+  between files). Entry points: `spectra_to_queries()`, `to_massql()`.
+- `tests/testthat/`: one file per area, builders in `helper-spectra.R`.
+- `data/source/spectra/*.mgf` -> `data-raw/generate_spectra_data.R` ->
+  `data/*.rda`.
+- `data/interim/*.tsv`: checked-in reference outputs.
+- `docs/decisions/`: why the method is the way it is. Read before changing
+  matching, selection, or validation.
+- `tools/massql_parity.py`: compares emitted queries with upstream `massql`.
 
-## Non-Negotiable Rules
+## Rules
 
-- Never add unrequested runtime dependencies (`Imports` is locked to
-  `MsBackendMgf`, `Spectra`, `stats`, `utils`).
-- Never leave `browser()`, `debug()`, `debugonce()`, or `print()` calls in `R/`
-  (enforced by `prek.toml`).
-- Always follow [architecture invariants](.agents/architecture-invariants.md)
-  and [playbooks](.agents/playbooks.md).
-- Never commit `.agent-work/`, build tarballs, `.Rcheck/`, or temporary
-  artifacts. Do not push unless explicitly asked.
+- `Imports` stays `MsBackendMgf`, `Spectra`, `stats`, `utils`.
+- No `browser()`, `debug()`, `debugonce()`, or `print()` in `R/`.
+- Follow [the invariants](.agents/architecture-invariants.md).
+- Write the failing test first. Never weaken a test to pass a change.
+- Never commit `.agent-work/`, tarballs, `.Rcheck/`, or scratch files. Do not
+  push unless asked.
+- Commits: semantic subject under 72 characters, no AI attribution trailers,
+  agent-facing files (`AGENTS.md`, `.agents/`) separate from code and human
+  docs.
+
+## Recipes
+
+- **Output changes on purpose**: regenerate the reference tables, read the diff,
+  and update the numbers quoted in `README.qmd`, `NEWS.md`, the vignette, and
+  `docs/decisions/`:
+
+  ```bash
+  Rscript --vanilla -e 'pkgload::load_all(".", quiet = TRUE)
+  spectra_to_queries(export = "data/interim/queries.tsv")
+  spectra_to_queries("grouped", export = "data/interim/queries-grouped.tsv")
+  spectra_to_queries(export = "data/interim/validation.tsv", validate = TRUE)
+  spectra_to_queries("grouped", export = "data/interim/validation-grouped.tsv", validate = TRUE)'
+  ```
+
+  Then run the parity check described in `TESTING.md`.
+
+- **Roxygen or `R/` file changes**: update `Collate`, run
+  `roxygen2::roxygenise()`, and keep internal helpers `@noRd`.
+
+- **Bundled data**: `Rscript --vanilla data-raw/generate_spectra_data.R`.
+
+- **`README.md`**: rendered from `README.qmd` (see `CONTRIBUTING.md`); keep both
+  in step when editing by hand.
