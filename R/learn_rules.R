@@ -176,13 +176,13 @@ search_best_conjunction <- function(
 }
 
 #' @title Learn the precursor m/z range of a class
-#' @description Closed range spanning the class precursors, widened by the
-#'   fragment tolerance plus `margin` Da and rounded outward to 1e-4 Da so the
-#'   emitted MassQL range contains it.
+#' @description Closed range spanning the known (finite, positive) class
+#'   precursors, widened by the fragment tolerance plus `margin` Da and rounded
+#'   outward to 1e-4 Da so the emitted MassQL range contains it.
 #' @keywords internal
 #' @noRd
 learn_precursor_range <- function(precursor_mz, is_pos, dalton, ppm, margin) {
-  p <- precursor_mz[is_pos & is.finite(precursor_mz)]
+  p <- precursor_mz[is_pos & is.finite(precursor_mz) & precursor_mz > 0]
   if (length(p) == 0L) {
     return(c(NA_real_, NA_real_))
   }

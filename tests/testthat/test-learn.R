@@ -130,6 +130,11 @@ testthat::test_that("rule_hits and precursor masks evaluate DNF rules", {
     learn_precursor_range(0.001, TRUE, 0.01, 0, 0),
     c(0, 0.011)
   )
+  # A precursor m/z of 0 means unknown
+  testthat::expect_identical(
+    learn_precursor_range(c(0, 300, 310), rep(TRUE, 3L), 0.25, 0, 0),
+    c(299.75, 310.25)
+  )
 })
 
 testthat::test_that("expression and clause helpers round-trip", {
