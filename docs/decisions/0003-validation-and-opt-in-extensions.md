@@ -26,18 +26,21 @@ false-positive estimate on non-target compounds was available.
   - It builds on the `cv_folds` / `cv_group` API: folds come from the
     deterministic `assign_grouped_folds()`, and `validate = TRUE` uses
     `cv_folds` when given (else `control$cv_folds`).
-  - Without `cv_group`, spectra are grouped by InChIKey first block, else InChI
-    formula, connectivity and hydrogen layers (stereo ignored), else SMILES, for
-    `cv_folds` and `validate = TRUE` alike.
+  - Without `cv_group`, spectra that share an InChIKey first block, the InChI
+    formula, connectivity and hydrogen layers (stereo ignored), or a SMILES form
+    one group, also when linked through a third spectrum, for `cv_folds` and
+    `validate = TRUE` alike. Placeholders such as `N/A` count as missing.
   - Discovery, scoring and learning are refit on each training split. The
     threshold `n_skel_min` is scaled by `(k - 1) / k` (at least 2) so classes
     near the threshold still learn a rule. Both `cv_folds` and `validate = TRUE`
     share `cross_validate_rules()`, so both paths return identical `cv_mcc`
     values and support all rule options.
-  - Background spectra are dealt to folds round-robin: cross-validation uses no
-    random numbers.
+  - Background structures are dealt to folds round-robin, so replicates of one
+    background compound are held out together. Cross-validation uses no random
+    numbers.
   - `control$cv_grouping = "spectrum"` gives the optimistic replicate-level
-    estimate for comparison.
+    estimate for comparison. It changes the folds only: permutation and
+    bootstrap still resample structures.
 
 - **Permutation null** (`permutation_test_rules()`):
   - Labels are permuted across all structure groups without restricting to
@@ -45,8 +48,14 @@ false-positive estimate on non-target compounds was available.
     alphabetically), keeping replicates of one structure together.
   - The full selection is rerun on the label-free hit vectors.
   - Discovery is not repeated, because it does not use labels.
-  - `perm_p = (1 + #(null >= observed)) / (n_perm + 1)`, then Benjamini-Hochberg
-    across classes.
+  - Only classes with at least `n_skel_min` spectra are reported, so the null of
+    a class uses only the permutations that also give it `n_skel_min` spectra
+    (`n_eligible`). Counting the others as MCC 0 gave false-positive rates of
+    29% to 72% at `perm_p <= 0.05` for the three raw MIADB classes made of three
+    structures with replicates.
+  - `perm_p = (1 + #(null >= observed)) / (n_eligible + 1)`, then
+    Benjamini-Hochberg across classes. Classes with few eligible permutations
+    cannot reach a small `perm_p` unless `control$n_perm` is raised.
 
 - **Bootstrap intervals** resample structure groups for the selected rule only.
   Draws with zero or all positives record `NA` and are omitted from percentile
@@ -66,11 +75,14 @@ false-positive estimate on non-target compounds was available.
   theoretical precursor m/z to match `precursorMz` within
   `formula_ppm + formula_dalton`. Spectra that fail this check contribute no
   candidates. On MIADB, 317 of 321 spectra pass, with a median precursor error
-  of 1.5 ppm.
+  of 1.5 ppm. Conditions match within `dalton` and `ppm`, wider than the
+  annotation window by default, so `combined_formulas` lists every formula
+  assigned to a library peak a condition matches, the queried one first.
 
 - **Precursor range** is emitted as `MS2PREC=<center>:TOLERANCEMZ=<half-width>`,
   with range bounds rounded outward to 1e-4 Da and the half-width widened by
-  1e-6 Da, because `massql` bounds are open. The variable form
+  1e-6 Da, because `massql` bounds are open. Unknown precursors (missing or 0)
+  do not contribute to the range. The variable form
   `MS2PREC=X AND X=range(min=, max=)` is not used: upstream `massql` matches
   every in-range precursor value with its default 0.1 Da tolerance, so
   precursors up to 0.1 Da outside the range also match.

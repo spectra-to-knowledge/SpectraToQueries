@@ -24,12 +24,15 @@ neutral-loss window described under "Breaking changes".
 
 - `cv_folds` adds `cv_mcc`, a pooled out-of-fold MCC. The whole pipeline is
   refit on each training split, folds are deterministic, and all spectra of one
-  structure (InChIKey first block, else InChI main layers, else SMILES) or of
-  one `cv_group` value stay in the same fold.
+  structure (sharing an InChIKey first block, InChI main layers or SMILES;
+  placeholders such as `N/A` count as missing) or of one `cv_group` value stay
+  in the same fold.
 - `validate = TRUE` adds to that a label-permutation test across structure
   groups (`perm_p`, Benjamini-Hochberg `perm_q`) and group bootstrap intervals
   of the in-sample MCC (`mcc_ci_lo`, `mcc_ci_hi`), seeded by `control$seed`
-  without touching the caller's random number stream.
+  without touching the caller's random number stream. `perm_p` counts only
+  permutations that give the class at least `n_skel_min` spectra, so classes
+  made of a few replicated structures are compared with like classes.
 - `report = "full"` adds `n_pos`, `n_structures`, confusion counts, `precision`,
   and `recall`, plus the columns of the enabled options.
 - On raw MIADB, the default queries reach a mean in-sample MCC of 0.69 but a
@@ -42,18 +45,21 @@ neutral-loss window described under "Breaking changes".
 - `feature_mode = "formula"` annotates each peak with a subformula of its
   precursor ion (from `INCHI` or `FORMULA` plus `ADDUCT`, checked against
   `precursorMz`), drops unexplained peaks, and builds candidates from
-  theoretical fragment and loss masses; reports gain `combined_formulas`.
+  theoretical fragment and loss masses; reports gain `combined_formulas`, which
+  lists every formula each condition matches, the queried one first.
 - `background` adds non-target spectra as negatives during learning and
   evaluation. Reports gain `bg_n`, `bg_fp`, `bg_fpr` and, with cross-validation,
   `cv_bg_fpr` and `fdr_at_prevalence`: the false discovery rate expected at
   `control$prevalence` from held-out recall and the held-out background
-  false-positive rate `(fp + 1) / (n + 1)`.
+  false-positive rate `(fp + 1) / (n + 1)`. Replicates of one background
+  structure are held out together.
 - `search = "exhaustive"` replaces mRMR preselection by Branch-and-Bound over
   all filtered candidates (`search_complete` flags runs stopped by
   `control$max_nodes`).
 - `max_clauses` learns disjunctions of conjunctions (`A & B | C`).
 - `precursor_range = TRUE` restricts each rule to the class precursor range,
   emitted as an `MS2PREC` condition; `to_massql()` gains `precursor_range`.
+  Unknown precursors (missing or 0) do not widen the range.
 - `class_col` selects the label column, and `control` groups advanced settings.
 - `tools/massql_parity.py` checks that emitted queries reproduce internal hit
   counts with upstream `massql`. The grouped MIADB MGF now carries `PEPMASS`, so
