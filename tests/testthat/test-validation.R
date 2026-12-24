@@ -199,6 +199,32 @@ testthat::test_that("group label permutation preserves group coherence", {
   testthat::expect_identical(sort(own[1:3]), c("A", "B", "C"))
 })
 
+testthat::test_that("background replicates share a cross-validation fold", {
+  # Both markers separate A from B; only the held-out background structure
+  # shows that the first one is unspecific
+  df <- make_spectra_df(
+    skeleton = rep(c("A", "B"), each = 6L),
+    mz = rep(list(c(150.123, 170.321, 300.5), c(250.234, 300.5)), each = 6L),
+    precursorMz = rep(400, 12L)
+  )
+  bg <- make_spectra_df(
+    skeleton = rep(NA_character_, 2L),
+    mz = rep(list(c(150.123, 90)), 2L),
+    precursorMz = rep(400, 2L),
+    SMILES = rep("CCO", 2L)
+  )
+  res <- spectra_to_queries(
+    df,
+    export = NULL,
+    n_spec_min = 2L,
+    ppm = 0,
+    background = bg,
+    report = "full",
+    cv_folds = 2L
+  )
+  testthat::expect_identical(res$cv_bg_fpr[res$skeleton == "A"], 1)
+})
+
 testthat::test_that("planted markers are significant and generalize", {
   df <- make_planted_df()
   res <- spectra_to_queries(

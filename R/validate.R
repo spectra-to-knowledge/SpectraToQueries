@@ -86,16 +86,14 @@ permutation_test_rules <- function(fit, p, groups) {
 }
 
 #' @title Group bootstrap percentile intervals of the selected rule MCC
+#' @param groups Integer group ids of all scored spectra (library, then
+#'   background).
 #' @keywords internal
 #' @noRd
 bootstrap_rules <- function(fit, p, groups) {
   rules <- fit$rules
   labels <- fit$qd$skeleton
-  n_lib <- length(groups)
-  n_all <- length(labels)
-  # Background spectra resample as singleton groups
-  all_groups <- c(groups, max(groups) + seq_len(n_all - n_lib))
-  grp_rows <- split(seq_len(n_all), all_groups)
+  grp_rows <- split(seq_along(labels), groups)
   hits <- lapply(seq_len(nrow(rules)), function(i) {
     rule_hits(
       rules$clauses[[i]],
@@ -155,7 +153,7 @@ validate_rules <- function(lib, bg, fit, p) {
   rs_groups <- resampling_groups(groups, length(lib))
   with_seed(p$control$seed, {
     perm <- permutation_test_rules(fit, p, rs_groups)
-    boot <- bootstrap_rules(fit, p, rs_groups)
+    boot <- bootstrap_rules(fit, p, c(rs_groups, max(rs_groups) + bg$groups))
   })
   out <- merge(cv, perm, by = "skeleton", sort = FALSE)
   merge(out, boot, by = "skeleton", sort = FALSE)

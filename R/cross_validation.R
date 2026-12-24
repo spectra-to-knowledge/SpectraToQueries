@@ -212,7 +212,7 @@ subset_query_data <- function(qd, idx) {
 #' @description Refits discovery, scoring and rule learning on each training
 #'   split (with `n_skel_min` scaled by `(k - 1) / k`, at least 2) and scores
 #'   each class rule on the held-out split. Folds come from
-#'   `assign_grouped_folds()`; background spectra are dealt to folds
+#'   `assign_grouped_folds()`; background structures are dealt to folds
 #'   round-robin, so cross-validation uses no random numbers. With background
 #'   spectra, `fdr_at_prevalence` combines the held-out recall with the
 #'   held-out background false-positive rate `(fp + 1) / (n + 1)`, which stays
@@ -242,7 +242,7 @@ cross_validate_rules <- function(lib, bg, fit, p, groups) {
   lib_labels <- fit$qd$skeleton[seq_len(n_lib)]
   folds <- assign_grouped_folds(lib_labels, k, groups = groups)
   n_bg <- if (is.null(bg)) 0L else length(bg$mz)
-  bg_folds <- rep_len(seq_len(k), n_bg)
+  bg_folds <- (bg$groups - 1L) %% k + 1L
   p_train <- p
   p_train$verbose <- FALSE
   p_train$n_skel_min <- cv_train_n_skel_min(p$n_skel_min, k)

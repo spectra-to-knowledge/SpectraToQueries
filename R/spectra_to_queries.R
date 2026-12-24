@@ -277,7 +277,8 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   MGF path) used only as negatives during learning and evaluation, so rules
 #'   avoid matching compounds outside the library. Adds to full reports the
 #'   in-sample columns `bg_n`, `bg_fp`, and `bg_fpr`, and the cross-validated
-#'   columns `cv_bg_fpr` (false-positive rate on held-out background spectra)
+#'   columns `cv_bg_fpr` (false-positive rate on held-out background spectra,
+#'   with all spectra of one background structure held out together)
 #'   and `fdr_at_prevalence`: the false discovery rate expected at class
 #'   prevalence `control$prevalence`, from the held-out recall and the held-out
 #'   background false-positive rate estimated as `(fp + 1) / (n + 1)`, so that

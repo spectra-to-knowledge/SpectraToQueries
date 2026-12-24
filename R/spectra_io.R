@@ -175,17 +175,19 @@ as_spectra_input <- function(x) {
 #' @title Load background (non-target negative) spectra as query data
 #' @description Keeps MS2 spectra and returns the plain query data used for
 #'   evaluation (`mz`, `precursor_mz`), filtered at `intensity_min` like the
-#'   library.
+#'   library, plus the structure `groups` used to resample them.
 #' @keywords internal
 #' @noRd
 load_background_data <- function(background, intensity_min) {
   bg <- coalesce_precursor_mz(as_spectra_input(background))
   bg <- Spectra::filterMsLevel(bg, 2L)
-  prepare_query_data(
+  out <- prepare_query_data(
     bg,
     intensity_min = intensity_min,
     include_skeleton = FALSE
   )
+  out$groups <- structure_groups(bg)
+  out
 }
 
 #' Convert Spectra object to portable data.frame
