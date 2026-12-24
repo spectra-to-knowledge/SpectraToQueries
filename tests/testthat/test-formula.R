@@ -279,6 +279,40 @@ testthat::test_that("discover_formula_ions builds formula-annotated tokens", {
   testthat::expect_identical(d_unexp$n_annotated, 0L)
 })
 
+testthat::test_that("formula labels name every formula a condition matches", {
+  # Losses CH3NO (45.0215), C2H5O (45.0340) and C2H7N (45.0578)
+  ion <- c(C = 10L, H = 15L, N = 2L, O = 1L)
+  prec <- formula_mass(ion) - electron_mass()
+  loss <- c(
+    formula_mass(c(C = 1L, H = 3L, N = 1L, O = 1L)),
+    formula_mass(c(C = 2L, H = 5L, O = 1L)),
+    formula_mass(c(C = 2L, H = 7L, N = 1L))
+  )
+  df <- make_spectra_df(
+    skeleton = rep(c("A", "B"), each = 3L),
+    mz = c(rep(list(prec - loss[[1L]]), 3L), as.list(prec - loss)),
+    precursorMz = rep(prec, 6L),
+    FORMULA = rep("C10H14N2O", 6L),
+    ADDUCT = rep("[M+H]+", 6L)
+  )
+  label <- function(dalton) {
+    d <- discover_formula_ions(
+      Spectra::Spectra(df),
+      decimals = 4L,
+      intensity_min = 0,
+      n_spec_min = 3L,
+      zero_val = 0,
+      formula_ppm = 0,
+      formula_dalton = 0.002,
+      dalton = dalton,
+      ppm = 0
+    )
+    d$formulas[["45.0215_nl"]]
+  }
+  testthat::expect_identical(label(0.002), "-CH3NO")
+  testthat::expect_identical(label(0.02), "-CH3NO/-C2H5O")
+})
+
 testthat::test_that("expression_formulas maps tokens to formula labels", {
   f <- c("144.0808_frag" = "[C10H10N]+", "17.0265_nl" = "-H3N")
   testthat::expect_identical(
@@ -296,8 +330,14 @@ testthat::test_that("formula mode recovers theoretical m/z of MIADB ions", {
   ions <- spectra_ion_formulas(sp, ppm = 10, dalton = 0.002)
   testthat::expect_true(mean(!vapply(ions, is.null, logical(1L))) > 0.9)
   d <- discover_formula_ions(sp, 4L, 0, 3L, 0, 10, 0.002)
-  testthat::expect_identical(d$formulas[["144.0808_frag"]], "[C10H10N]+")
-  testthat::expect_identical(d$formulas[["130.0651_frag"]], "[C9H8N]+")
+  testthat::expect_identical(
+    d$formulas[["144.0808_frag"]],
+    "[C10H10N]+/[C7H12O3]+"
+  )
+  testthat::expect_identical(
+    d$formulas[["130.0651_frag"]],
+    "[C9H8N]+/[C6H10O3]+"
+  )
 })
 
 testthat::test_that("negative-mode discovery labels anions", {

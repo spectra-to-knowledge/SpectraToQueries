@@ -259,7 +259,11 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   unexplained peaks, and uses theoretical fragment and loss masses as
 #'   candidates; spectra without a valid ion formula contribute no candidates
 #'   but are still evaluated. The output then gains a `combined_formulas`
-#'   column.
+#'   column. Conditions match within `dalton` and `ppm`, which are wider than
+#'   the annotation window by default, so each condition is labeled with every
+#'   formula assigned to a library peak it matches, joined with `/`: the
+#'   formula whose mass is queried comes first, the others are alternatives the
+#'   query cannot exclude.
 #' @param search Combination search. `"mrmr"` (default) preselects up to
 #'   `ions_max` candidates per class (hitting set + mRMR) before
 #'   Branch-and-Bound. `"exhaustive"` searches all filtered candidates with an

@@ -389,6 +389,9 @@ spectra_ion_formulas <- function(spectra_obj, ppm, dalton) {
 #'   least `n_spec_min` spectra and whose summed relative intensity exceeds
 #'   `zero_val`. Peaks are filtered relative to each raw spectrum's base peak
 #'   (`>= intensity_min`), as in evaluation. Unexplained peaks are discarded.
+#'   A token is labeled with its own formula, followed by the other formulas
+#'   assigned to peaks within its match window `dalton + value * ppm / 1e6`,
+#'   which the emitted condition cannot tell apart.
 #' @return `list(ions, formulas, n_annotated)` where `formulas` is a named
 #'   character vector mapping tokens to formula labels.
 #' @keywords internal
@@ -400,10 +403,13 @@ discover_formula_ions <- function(
   n_spec_min,
   zero_val,
   formula_ppm,
-  formula_dalton
+  formula_dalton,
+  dalton = formula_dalton,
+  ppm = formula_ppm
 ) {
   ions <- spectra_ion_formulas(spectra_obj, formula_ppm, formula_dalton)
   pks <- Spectra::peaksData(spectra_obj)
+  prec <- as.numeric(Spectra::precursorMz(spectra_obj))
   tok <- vector("list", length(pks))
   n_tok <- 0L
   n_annot <- 0L
@@ -446,6 +452,7 @@ discover_formula_ions <- function(
     n_annot <- n_annot + 1L
     n_tok <- n_tok + 1L
     rel_k <- rel[keep][ann$peak]
+    mz_k <- x[keep, 1L][ann$peak]
     frag_r <- round(ann$mz_theo, decimals)
     nl_r <- round(ann$loss_mass, decimals)
     r_vals <- c(frag_r, nl_r)
@@ -460,6 +467,7 @@ discover_formula_ions <- function(
         paste0("-", ann$loss_formula)
       ),
       rel = c(rel_k, rel_k),
+      observed = c(mz_k, prec[[i]] - mz_k),
       stringsAsFactors = FALSE
     )
     tok[[n_tok]] <- df_i[is.finite(r_vals) & r_vals > 0, , drop = FALSE]
@@ -482,15 +490,47 @@ discover_formula_ions <- function(
   if (length(keep_tok) == 0L) {
     return(empty)
   }
-  labels <- tapply(tab$label, tab$token, function(v) {
-    paste(sort(unique(v), method = "radix"), collapse = "/")
-  })
   keep_tok <- sort(keep_tok, method = "radix")
   list(
     ions = keep_tok,
-    formulas = labels[keep_tok],
+    formulas = window_formula_labels(keep_tok, tab, dalton, ppm),
     n_annotated = n_annot
   )
+}
+
+#' @title Label ion tokens with the formulas of the peaks they match
+#' @param tokens Character vector of `_frag` / `_nl` tokens.
+#' @param tab Annotated peaks: `token`, `label`, and `observed` m/z or loss.
+#' @return Named character vector; formulas of one token are joined with `"/"`,
+#'   those the token was computed from first.
+#' @keywords internal
+#' @noRd
+window_formula_labels <- function(tokens, tab, dalton, ppm) {
+  tab <- tab[order(tab$observed), ]
+  own <- split(tab$label, tab$token)
+  tab_frag <- is_frag_ion(tab$token)
+  by_type <- list(frag = tab[tab_frag, ], nl = tab[!tab_frag, ])
+  is_frag <- is_frag_ion(tokens)
+  value <- as.numeric(strip_ion_suffix(tokens, is_frag))
+  tol <- mz_tolerance(value, dalton, ppm)
+  labels <- vapply(
+    seq_along(tokens),
+    function(j) {
+      peaks <- by_type[[if (is_frag[[j]]) "frag" else "nl"]]
+      lo <- findInterval(value[[j]] - tol[[j]], peaks$observed) + 1L
+      hi <- findInterval(value[[j]] + tol[[j]], peaks$observed)
+      matched <- peaks$label[seq_len(hi - lo + 1L) + lo - 1L]
+      paste(
+        unique(c(
+          sort(own[[tokens[[j]]]], method = "radix"),
+          sort(matched, method = "radix")
+        )),
+        collapse = "/"
+      )
+    },
+    character(1L)
+  )
+  stats::setNames(labels, tokens)
 }
 
 #' @title Translate an ion expression into its formula labels

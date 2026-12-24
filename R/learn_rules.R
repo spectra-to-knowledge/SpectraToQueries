@@ -600,7 +600,9 @@ discover_candidates <- function(spectra_obj, p) {
       n_spec_min = p$n_spec_min,
       zero_val = p$zero_val,
       formula_ppm = p$control$formula_ppm,
-      formula_dalton = p$control$formula_dalton
+      formula_dalton = p$control$formula_dalton,
+      dalton = p$dalton,
+      ppm = p$ppm
     )
     log_step(
       p$verbose,

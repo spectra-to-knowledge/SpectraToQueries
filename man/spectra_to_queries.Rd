@@ -123,7 +123,11 @@ variable plus \code{ADDUCT}, and checked against \code{precursorMz}), discards
 unexplained peaks, and uses theoretical fragment and loss masses as
 candidates; spectra without a valid ion formula contribute no candidates
 but are still evaluated. The output then gains a \code{combined_formulas}
-column.}
+column. Conditions match within \code{dalton} and \code{ppm}, which are wider than
+the annotation window by default, so each condition is labeled with every
+formula assigned to a library peak it matches, joined with \code{/}: the
+formula whose mass is queried comes first, the others are alternatives the
+query cannot exclude.}
 
 \item{search}{Combination search. \code{"mrmr"} (default) preselects up to
 \code{ions_max} candidates per class (hitting set + mRMR) before
