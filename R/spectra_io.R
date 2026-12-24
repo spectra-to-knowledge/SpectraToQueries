@@ -23,7 +23,11 @@ empty_rule_table <- function() {
   tab
 }
 
+missing_value_labels <- c("", "N/A", "NA", "NAN", "NONE", "NULL")
+
 #' @title Read an optional per-spectrum character variable from Spectra
+#' @description Blank values and the placeholders that public libraries write
+#'   for missing metadata (such as `"N/A"`) are returned as `NA`.
 #' @keywords internal
 #' @noRd
 spectra_char_var <- function(spectra_obj, candidates) {
@@ -32,7 +36,9 @@ spectra_char_var <- function(spectra_obj, candidates) {
   if (length(hit) == 0L) {
     return(rep(NA_character_, length(spectra_obj)))
   }
-  as.character(Spectra::spectraData(spectra_obj)[[hit[[1L]]]])
+  x <- as.character(Spectra::spectraData(spectra_obj)[[hit[[1L]]]])
+  x[toupper(trimws(x)) %in% missing_value_labels] <- NA_character_
+  x
 }
 
 #' @title Fill non-finite precursorMz values from PRECURSOR_MZ metadata

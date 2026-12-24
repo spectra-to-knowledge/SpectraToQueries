@@ -67,6 +67,21 @@ testthat::test_that("structure keys ignore stereochemistry and fall back", {
   )
 })
 
+testthat::test_that("structure groups link every shared identifier", {
+  inchi <- c("InChI=1S/CH4/h1H4", "InChI=1S/H2O/h1H2")
+  df <- make_two_class_df()
+  df$INCHIKEY <- c("AAAAAAAAAAAAAA-XX", NA, "N/A", "N/A")
+  df$INCHI <- inchi[c(1L, 1L, 2L, NA)]
+  df$SMILES <- c("N/A", "C", "O", "C")
+  testthat::expect_identical(
+    structure_groups(Spectra::Spectra(df)),
+    c(1L, 1L, 2L, 1L)
+  )
+  df$INCHI <- "N/A"
+  df$SMILES <- "N/A"
+  testthat::expect_identical(structure_groups(Spectra::Spectra(df)), 1:4)
+})
+
 testthat::test_that("validation folds keep structures together", {
   labels <- rep(c("A", "B"), c(12L, 9L))
   groups <- c(rep(1:6, each = 2L), 7:15)

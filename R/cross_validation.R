@@ -91,33 +91,35 @@ inchi_skeleton_key <- function(inchi) {
 }
 
 #' @title Group spectra by chemical structure for leakage-free resampling
-#' @description Uses the InChIKey first block, else the InChI main layers
-#'   (formula, connectivity, hydrogens; stereo ignored), else the SMILES
-#'   string. Spectra without structure form singleton groups.
+#' @description Spectra sharing an InChIKey first block, the InChI main layers
+#'   (formula, connectivity, hydrogens; stereo ignored) or the SMILES string
+#'   belong to one group, also when they are linked through a third spectrum.
+#'   Spectra without structure form singleton groups.
 #' @return Integer group ids, one per spectrum.
 #' @keywords internal
 #' @noRd
 structure_groups <- function(spectra_obj) {
-  key <- substr(
-    spectra_char_var(spectra_obj, c("INCHIKEY", "inchikey", "InChIKey")),
-    1L,
-    14L
+  inchikey <- spectra_char_var(
+    spectra_obj,
+    c("INCHIKEY", "inchikey", "InChIKey")
   )
-  inchi <- inchi_skeleton_key(
-    spectra_char_var(spectra_obj, c("INCHI", "inchi", "InChI"))
+  inchi <- spectra_char_var(spectra_obj, c("INCHI", "inchi", "InChI"))
+  ids <- list(
+    substr(inchikey, 1L, 14L),
+    inchi_skeleton_key(inchi),
+    spectra_char_var(spectra_obj, c("SMILES", "smiles"))
   )
-  smiles <- spectra_char_var(spectra_obj, c("SMILES", "smiles"))
-  miss <- is.na(key) | !nzchar(key)
-  key[miss] <- ifelse(is.na(inchi[miss]), NA, paste0("I:", inchi[miss]))
-  miss <- is.na(key)
-  key[miss] <- ifelse(
-    is.na(smiles[miss]) | !nzchar(smiles[miss]),
-    NA,
-    paste0("S:", smiles[miss])
-  )
-  miss <- is.na(key)
-  key[miss] <- sprintf("#%d", which(miss))
-  match(key, unique(key))
+  grp <- seq_along(inchi)
+  repeat {
+    previous <- grp
+    for (id in ids) {
+      known <- !is.na(id)
+      grp[known] <- stats::ave(grp[known], id[known], FUN = min)
+    }
+    if (identical(grp, previous)) {
+      return(match(grp, unique(grp)))
+    }
+  }
 }
 
 #' @title Number of training spectra a class needs inside one CV fold

@@ -206,6 +206,13 @@ testthat::test_that("annotate_peak_formulas assigns closest valid subformula", {
   testthat::expect_identical(annotate_peak_formulas(hcoo, neg)$formula, "CHO2")
 })
 
+testthat::test_that("a placeholder formula falls back to the InChI", {
+  df <- make_formula_df()
+  df$FORMULA <- "N/A"
+  ions <- spectra_ion_formulas(Spectra::Spectra(df), 10, 0.002)
+  testthat::expect_false(is.null(ions[[1L]]))
+})
+
 testthat::test_that("spectra_char_var returns NA when variables are absent", {
   sp <- Spectra::Spectra(make_two_class_df())
   testthat::expect_identical(

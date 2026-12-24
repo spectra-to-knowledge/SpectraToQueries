@@ -174,10 +174,10 @@ prepare_library_spectra <- function(spectra_obj) {
 #' out-of-sample performance (`cv_mcc`) and whether a query beats chance
 #' (`perm_p`, `perm_q`), and `background` to measure false positives on
 #' non-target spectra. Cross-validation (`cv_folds` or `validate = TRUE`)
-#' keeps all spectra of one structure (InChIKey first block or InChI main
-#' layers) in the same fold, so `cv_mcc` estimates performance on structures
-#' absent from the library; `n_structures` gives the number of distinct
-#' structures behind each class.
+#' keeps all spectra of one structure (same InChIKey first block, InChI main
+#' layers or SMILES) in the same fold, so `cv_mcc` estimates performance on
+#' structures absent from the library; `n_structures` gives the number of
+#' distinct structures behind each class.
 #'
 #' **Options.** `feature_mode = "formula"` replaces m/z binning by subformula
 #' annotation, `search = "exhaustive"` removes the heuristic candidate
@@ -246,8 +246,8 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   identical non-`NA`, non-empty values are kept strictly within the same CV
 #'   fold to prevent structural leakage. Ignored when `cv_folds` is `NULL`
 #'   and `validate` is `FALSE`. With `cv_group = NULL`, folds are grouped by
-#'   structure (InChIKey connectivity block, else InChI main layers, else
-#'   SMILES; spectra without any of these are their own group) unless
+#'   structure (spectra sharing an InChIKey connectivity block, InChI main
+#'   layers or SMILES; spectra without any of these are their own group) unless
 #'   `control$cv_grouping = "spectrum"`. Default is `NULL`.
 
 #' @param class_col Name of the spectra variable holding class labels. Default

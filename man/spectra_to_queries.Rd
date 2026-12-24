@@ -109,8 +109,8 @@ in \code{spectra} (e.g., an InChIKey connectivity block or scaffold ID) whose
 identical non-\code{NA}, non-empty values are kept strictly within the same CV
 fold to prevent structural leakage. Ignored when \code{cv_folds} is \code{NULL}
 and \code{validate} is \code{FALSE}. With \code{cv_group = NULL}, folds are grouped by
-structure (InChIKey connectivity block, else InChI main layers, else
-SMILES; spectra without any of these are their own group) unless
+structure (spectra sharing an InChIKey connectivity block, InChI main
+layers or SMILES; spectra without any of these are their own group) unless
 \code{control$cv_grouping = "spectrum"}. Default is \code{NULL}.}
 
 \item{class_col}{Name of the spectra variable holding class labels. Default
@@ -246,10 +246,10 @@ compounds outside the library. Use \code{validate = TRUE} to estimate
 out-of-sample performance (\code{cv_mcc}) and whether a query beats chance
 (\code{perm_p}, \code{perm_q}), and \code{background} to measure false positives on
 non-target spectra. Cross-validation (\code{cv_folds} or \code{validate = TRUE})
-keeps all spectra of one structure (InChIKey first block or InChI main
-layers) in the same fold, so \code{cv_mcc} estimates performance on structures
-absent from the library; \code{n_structures} gives the number of distinct
-structures behind each class.
+keeps all spectra of one structure (same InChIKey first block, InChI main
+layers or SMILES) in the same fold, so \code{cv_mcc} estimates performance on
+structures absent from the library; \code{n_structures} gives the number of
+distinct structures behind each class.
 
 \strong{Options.} \code{feature_mode = "formula"} replaces m/z binning by subformula
 annotation, \code{search = "exhaustive"} removes the heuristic candidate
