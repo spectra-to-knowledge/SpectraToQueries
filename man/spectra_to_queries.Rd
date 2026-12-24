@@ -170,7 +170,10 @@ for \code{cv_folds} and grouped as described for \code{cv_group}), a
 label-permutation null (\code{perm_p}, and Benjamini-Hochberg \code{perm_q} across
 classes; labels are permuted across all structure groups without
 restricting to equal-size groups, breaking majority-label ties
-alphabetically, and the whole selection is rerun per permutation), and
+alphabetically, and the whole selection is rerun per permutation; only
+permutations that give the class at least \code{n_skel_min} spectra count, so
+the smallest possible \code{perm_p} is \code{1 / (count + 1)}, which stays large for
+classes that owe their size to a few replicated structures), and
 bootstrap percentile intervals of the in-sample MCC
 of the selected rule (\code{mcc_ci_lo}, \code{mcc_ci_hi}; degenerate resamples with
 zero or all positives yield \code{NA} and are omitted from quantiles, and
@@ -183,7 +186,8 @@ used by \code{validate} when the \code{cv_folds} argument is \code{NULL}),
 \code{formula_ppm} (\code{10}), \code{formula_dalton} (\code{0.002}), \code{max_nodes} (\code{1e5}),
 \code{precursor_margin} (\code{0}, Da), and \code{cv_grouping} (\code{"structure"}, or
 \code{"spectrum"} for replicate-level folds, which are optimistic when a
-structure has several spectra).}
+structure has several spectra; permutation and bootstrap still resample
+structures).}
 }
 \value{
 Invisibly returns a \code{data.frame} with columns \code{skeleton}, \code{mcc},

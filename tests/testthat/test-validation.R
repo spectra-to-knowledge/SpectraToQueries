@@ -105,10 +105,9 @@ testthat::test_that("cv helpers resolve folds, groups and thresholds", {
     3L
   )
   testthat::expect_identical(
-    resampling_groups(c("x", NA, "x", "", "y"), 5L),
+    resampling_groups(c("x", NA, "x", "", "y")),
     c(1L, 2L, 1L, 3L, 4L)
   )
-  testthat::expect_identical(resampling_groups(NULL, 3L), 1:3)
   sp <- Spectra::Spectra(make_two_class_df(GRP = c("g", "g", "h", NA)))
   fit <- list(groups = c(1L, 1L, 2L, 3L))
   testthat::expect_identical(
@@ -197,6 +196,38 @@ testthat::test_that("group label permutation preserves group coherence", {
   set.seed(1L)
   own <- permute_group_labels(c("A", "B", rep("C", 5L)), c(1L, 2L, rep(3L, 5L)))
   testthat::expect_identical(sort(own[1:3]), c("A", "B", "C"))
+})
+
+testthat::test_that("replicates of one structure are no evidence", {
+  # Class A is one structure measured five times: under permutation it reaches
+  # `n_skel_min` only when it falls on that structure again
+  mz <- c(
+    rep(list(c(150.123, 300.5)), 5L),
+    lapply(seq(200.05, by = 1, length.out = 20L), c, 300.5)
+  )
+  df <- make_spectra_df(
+    skeleton = rep(c("A", "B"), c(5L, 20L)),
+    mz = mz,
+    precursorMz = rep(400, 25L),
+    INCHI = sprintf("InChI=1S/C%dH4/h1H4", c(rep(1L, 5L), 2:21))
+  )
+  run <- function(cv_grouping) {
+    spectra_to_queries(
+      df,
+      export = NULL,
+      n_spec_min = 2L,
+      ppm = 0,
+      validate = TRUE,
+      control = list(n_perm = 39L, n_boot = 2L, cv_grouping = cv_grouping)
+    )
+  }
+  res <- run("structure")
+  testthat::expect_identical(res$mcc[res$skeleton == "A"], 1)
+  testthat::expect_identical(res$perm_p[res$skeleton == "A"], 1)
+  # `cv_grouping` sets the folds, not the permuted or resampled units
+  by_spectrum <- run("spectrum")
+  cols <- c("skeleton", "perm_p", "mcc_ci_lo", "mcc_ci_hi")
+  testthat::expect_identical(by_spectrum[cols], res[cols])
 })
 
 testthat::test_that("background replicates share a cross-validation fold", {

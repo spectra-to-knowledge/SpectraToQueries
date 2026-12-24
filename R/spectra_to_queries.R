@@ -300,7 +300,10 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   label-permutation null (`perm_p`, and Benjamini-Hochberg `perm_q` across
 #'   classes; labels are permuted across all structure groups without
 #'   restricting to equal-size groups, breaking majority-label ties
-#'   alphabetically, and the whole selection is rerun per permutation), and
+#'   alphabetically, and the whole selection is rerun per permutation; only
+#'   permutations that give the class at least `n_skel_min` spectra count, so
+#'   the smallest possible `perm_p` is `1 / (count + 1)`, which stays large for
+#'   classes that owe their size to a few replicated structures), and
 #'   bootstrap percentile intervals of the in-sample MCC
 #'   of the selected rule (`mcc_ci_lo`, `mcc_ci_hi`; degenerate resamples with
 #'   zero or all positives yield `NA` and are omitted from quantiles, and
@@ -312,7 +315,8 @@ prepare_library_spectra <- function(spectra_obj) {
 #'   `formula_ppm` (`10`), `formula_dalton` (`0.002`), `max_nodes` (`1e5`),
 #'   `precursor_margin` (`0`, Da), and `cv_grouping` (`"structure"`, or
 #'   `"spectrum"` for replicate-level folds, which are optimistic when a
-#'   structure has several spectra).
+#'   structure has several spectra; permutation and bootstrap still resample
+#'   structures).
 #'
 #' @return Invisibly returns a `data.frame` with columns `skeleton`, `mcc`,
 #'   `combined_ions`, and `massql` (plus `cv_mcc` when `cv_folds` is

@@ -156,14 +156,10 @@ cv_groups <- function(lib, fit, p) {
 }
 
 #' @title Resampling groups (permutation, bootstrap) from CV groups
-#' @description Missing or empty group values become singletons; `NULL`
-#'   groups mean one group per spectrum.
+#' @description Missing or empty group values become singletons.
 #' @keywords internal
 #' @noRd
-resampling_groups <- function(groups, n) {
-  if (is.null(groups)) {
-    return(seq_len(n))
-  }
+resampling_groups <- function(groups) {
   g <- trimws(as.character(groups))
   miss <- is.na(g) | !nzchar(g)
   g <- paste0("G:", g)

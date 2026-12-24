@@ -56,7 +56,10 @@ permute_group_labels <- function(labels, groups) {
 #' @title Label-permutation null distribution of the best rule MCC per class
 #' @description Reruns the full rule selection (`learn_rules()`) on the
 #'   label-free candidate hit vectors after group-level label permutation.
-#'   Discovery is label-free and is not repeated.
+#'   Discovery is label-free and is not repeated. Only classes with at least
+#'   `n_skel_min` spectra are reported, so the null of a class is restricted to
+#'   the permutations that also give it `n_skel_min` spectra: counting the
+#'   others, which learn no rule, as MCC 0 would understate `perm_p`.
 #' @return `data.frame` with `skeleton`, `perm_p`, `perm_q`.
 #' @keywords internal
 #' @noRd
@@ -67,6 +70,7 @@ permutation_test_rules <- function(fit, p, groups) {
   n_lib <- length(groups)
   lib_idx <- seq_len(n_lib)
   exceed <- numeric(length(classes))
+  n_eligible <- numeric(length(classes))
   n_perm <- as.integer(p$control$n_perm)
   for (b in seq_len(n_perm)) {
     perm <- labels
@@ -74,9 +78,11 @@ permutation_test_rules <- function(fit, p, groups) {
     null_rules <- learn_rules(fit$hits, perm, fit$qd$precursor_mz, p)
     null_mcc <- null_rules$mcc[match(classes, null_rules$skeleton)]
     null_mcc[is.na(null_mcc)] <- 0
-    exceed <- exceed + (null_mcc >= obs - 1e-12)
+    eligible <- tabulate(match(perm, classes), length(classes)) >= p$n_skel_min
+    n_eligible <- n_eligible + eligible
+    exceed <- exceed + (eligible & null_mcc >= obs - 1e-12)
   }
-  perm_p <- (1 + exceed) / (n_perm + 1)
+  perm_p <- (1 + exceed) / (n_eligible + 1)
   data.frame(
     skeleton = classes,
     perm_p = perm_p,
@@ -150,7 +156,7 @@ bootstrap_rules <- function(fit, p, groups) {
 validate_rules <- function(lib, bg, fit, p) {
   groups <- cv_groups(lib, fit, p)
   cv <- cross_validate_rules(lib, bg, fit, p, groups)
-  rs_groups <- resampling_groups(groups, length(lib))
+  rs_groups <- resampling_groups(groups %||% fit$groups)
   with_seed(p$control$seed, {
     perm <- permutation_test_rules(fit, p, rs_groups)
     boot <- bootstrap_rules(fit, p, c(rs_groups, max(rs_groups) + bg$groups))
