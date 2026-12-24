@@ -47,7 +47,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -253,8 +253,8 @@ ul.task-list li input[type="checkbox"] {
 <section id="validation" class="level2">
 <h2 class="anchored" data-anchor-id="validation">Validation</h2>
 <ul>
-<li><code>cv_folds</code> adds <code>cv_mcc</code>, a pooled out-of-fold MCC. The whole pipeline is refit on each training split, folds are deterministic, and all spectra of one structure (InChIKey first block, else InChI main layers, else SMILES) or of one <code>cv_group</code> value stay in the same fold.</li>
-<li><code>validate = TRUE</code> adds to that a label-permutation test across structure groups (<code>perm_p</code>, Benjamini-Hochberg <code>perm_q</code>) and group bootstrap intervals of the in-sample MCC (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>), seeded by <code>control$seed</code> without touching the caller’s random number stream.</li>
+<li><code>cv_folds</code> adds <code>cv_mcc</code>, a pooled out-of-fold MCC. The whole pipeline is refit on each training split, folds are deterministic, and all spectra of one structure (sharing an InChIKey first block, InChI main layers or SMILES; placeholders such as <code>N/A</code> count as missing) or of one <code>cv_group</code> value stay in the same fold.</li>
+<li><code>validate = TRUE</code> adds to that a label-permutation test across structure groups (<code>perm_p</code>, Benjamini-Hochberg <code>perm_q</code>) and group bootstrap intervals of the in-sample MCC (<code>mcc_ci_lo</code>, <code>mcc_ci_hi</code>), seeded by <code>control$seed</code> without touching the caller’s random number stream. <code>perm_p</code> counts only permutations that give the class at least <code>n_skel_min</code> spectra, so classes made of a few replicated structures are compared with like classes.</li>
 <li><code>report = "full"</code> adds <code>n_pos</code>, <code>n_structures</code>, confusion counts, <code>precision</code>, and <code>recall</code>, plus the columns of the enabled options.</li>
 <li>On raw MIADB, the default queries reach a mean in-sample MCC of 0.69 but a mean cross-validated MCC of about 0.20 (0.30 when replicate spectra of one structure are split across folds). See the vignette and <code>data/interim/validation.tsv</code>.</li>
 </ul>
@@ -262,11 +262,11 @@ ul.task-list li input[type="checkbox"] {
 <section id="new-features" class="level2">
 <h2 class="anchored" data-anchor-id="new-features">New features</h2>
 <ul>
-<li><code>feature_mode = "formula"</code> annotates each peak with a subformula of its precursor ion (from <code>INCHI</code> or <code>FORMULA</code> plus <code>ADDUCT</code>, checked against <code>precursorMz</code>), drops unexplained peaks, and builds candidates from theoretical fragment and loss masses; reports gain <code>combined_formulas</code>.</li>
-<li><code>background</code> adds non-target spectra as negatives during learning and evaluation. Reports gain <code>bg_n</code>, <code>bg_fp</code>, <code>bg_fpr</code> and, with cross-validation, <code>cv_bg_fpr</code> and <code>fdr_at_prevalence</code>: the false discovery rate expected at <code>control$prevalence</code> from held-out recall and the held-out background false-positive rate <code>(fp + 1) / (n + 1)</code>.</li>
+<li><code>feature_mode = "formula"</code> annotates each peak with a subformula of its precursor ion (from <code>INCHI</code> or <code>FORMULA</code> plus <code>ADDUCT</code>, checked against <code>precursorMz</code>), drops unexplained peaks, and builds candidates from theoretical fragment and loss masses; reports gain <code>combined_formulas</code>, which lists every formula each condition matches, the queried one first.</li>
+<li><code>background</code> adds non-target spectra as negatives during learning and evaluation. Reports gain <code>bg_n</code>, <code>bg_fp</code>, <code>bg_fpr</code> and, with cross-validation, <code>cv_bg_fpr</code> and <code>fdr_at_prevalence</code>: the false discovery rate expected at <code>control$prevalence</code> from held-out recall and the held-out background false-positive rate <code>(fp + 1) / (n + 1)</code>. Replicates of one background structure are held out together.</li>
 <li><code>search = "exhaustive"</code> replaces mRMR preselection by Branch-and-Bound over all filtered candidates (<code>search_complete</code> flags runs stopped by <code>control$max_nodes</code>).</li>
 <li><code>max_clauses</code> learns disjunctions of conjunctions (<code>A &amp; B | C</code>).</li>
-<li><code>precursor_range = TRUE</code> restricts each rule to the class precursor range, emitted as an <code>MS2PREC</code> condition; <code>to_massql()</code> gains <code>precursor_range</code>.</li>
+<li><code>precursor_range = TRUE</code> restricts each rule to the class precursor range, emitted as an <code>MS2PREC</code> condition; <code>to_massql()</code> gains <code>precursor_range</code>. Unknown precursors (missing or 0) do not widen the range.</li>
 <li><code>class_col</code> selects the label column, and <code>control</code> groups advanced settings.</li>
 <li><code>tools/massql_parity.py</code> checks that emitted queries reproduce internal hit counts with upstream <code>massql</code>. The grouped MIADB MGF now carries <code>PEPMASS</code>, so <code>massql</code> reads its precursors.</li>
 </ul>
