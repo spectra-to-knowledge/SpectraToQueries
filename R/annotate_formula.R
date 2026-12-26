@@ -79,9 +79,18 @@ parse_inchi_formula <- function(inchi) {
   if (length(layers) == 0L || !nzchar(layers[[1L]])) {
     return(NULL)
   }
-  comps <- strsplit(layers[[1L]], ".", fixed = TRUE)[[1L]]
-  # Drop stoichiometric multipliers such as "2C3H7O"
-  comps <- sub("^[0-9]+", "", comps)
+  raw_comps <- strsplit(layers[[1L]], ".", fixed = TRUE)[[1L]]
+  mults <- vapply(
+    raw_comps,
+    function(cp) {
+      m <- regmatches(cp, regexpr("^[0-9]+", cp))
+      if (length(m) == 1L && nzchar(m)) as.integer(m) else 1L
+    },
+    integer(1L),
+    USE.NAMES = FALSE
+  )
+  # Strip stoichiometric multipliers such as "2C3H7O" for monomer counts
+  comps <- sub("^[0-9]+", "", raw_comps)
   parsed <- lapply(comps, parse_formula)
   ok <- !vapply(parsed, is.null, logical(1L))
   if (!any(ok)) {
@@ -95,24 +104,39 @@ parse_inchi_formula <- function(inchi) {
   n_c[!ok] <- -1L
   main <- which.max(n_c)
   counts <- parsed[[main]]
+  mult_main <- mults[[main]]
   charge <- 0L
   q_layer <- layers[startsWith(layers, "q")]
   if (length(q_layer) == 1L) {
     q_vals <- strsplit(sub("^q", "", q_layer), ";", fixed = TRUE)[[1L]]
     q_tok <- if (main <= length(q_vals)) q_vals[[main]] else ""
+    q_tok <- sub("^[0-9]+\\*", "", q_tok)
     q_main <- suppressWarnings(as.integer(q_tok))
     if (!is.na(q_main)) {
       charge <- q_main
     }
   }
   p_layer <- layers[startsWith(layers, "p")]
+  p_val <- 0L
   if (length(p_layer) == 1L) {
-    p_val <- suppressWarnings(as.integer(sub("^p", "", p_layer)))
-    if (!is.na(p_val) && p_val != 0L) {
-      h <- if (is.na(counts["H"])) 0L else counts[["H"]]
-      counts["H"] <- h + p_val
-      charge <- charge + p_val
+    pv <- suppressWarnings(as.integer(sub("^p", "", p_layer)))
+    if (!is.na(pv)) {
+      p_val <- pv
     }
+  }
+  if (length(comps) == 1L && p_val != 0L) {
+    h <- if (is.na(counts["H"])) 0L else counts[["H"]]
+    counts["H"] <- h + p_val
+    charge <- charge + p_val
+    return(list(counts = counts, charge = charge))
+  }
+  if (length(comps) > 1L) {
+    return(list(
+      counts = counts,
+      charge = charge,
+      p_val = p_val,
+      mult_main = mult_main
+    ))
   }
   list(counts = counts, charge = charge)
 }
@@ -172,28 +196,63 @@ precursor_ion_formula <- function(
   ppm = 10,
   dalton = 0.002
 ) {
-  base <- if (!is.na(formula) && nzchar(formula)) {
-    f <- parse_formula(formula)
-    if (is.null(f)) NULL else list(counts = f, charge = 0L)
-  } else {
-    parse_inchi_formula(inchi)
+  base <- NULL
+  if (!is.na(formula) && nzchar(trimws(formula))) {
+    f_str <- trimws(formula)
+    f_charge <- 0L
+    cm <- regmatches(f_str, regexec("^(.+?)([+-])([0-9]*)$", f_str))[[1L]]
+    if (length(cm) == 4L) {
+      mag <- if (nzchar(cm[[4L]])) as.integer(cm[[4L]]) else 1L
+      f_charge <- if (cm[[3L]] == "+") mag else -mag
+      f_str <- cm[[2L]]
+    }
+    f <- parse_formula(f_str)
+    if (!is.null(f)) {
+      base <- list(counts = f, charge = f_charge)
+    }
+  }
+  if (is.null(base)) {
+    base <- parse_inchi_formula(inchi)
   }
   if (is.null(base) || !is.finite(precursor_mz) || precursor_mz <= 0) {
     return(NULL)
   }
   add <- parse_adduct(adduct)
-  if (base$charge != 0L) {
-    # Permanently charged structure: the structure itself is the ion
-    options <- list(list(counts = base$counts, charge = base$charge))
-  } else if (!is.null(add)) {
-    counts <- formula_add(base$counts * add$mult, add$delta)
-    options <- list(list(counts = counts, charge = add$charge))
-  } else {
-    h <- c(H = 1L)
-    options <- list(
-      list(counts = formula_add(base$counts, h), charge = 1L),
-      list(counts = formula_add(base$counts, h, -1L), charge = -1L)
+  bases <- list(base)
+  if (
+    !is.null(base$p_val) &&
+      base$p_val != 0L &&
+      !is.null(base$mult_main) &&
+      base$mult_main >= 1L &&
+      base$p_val %% base$mult_main == 0L
+  ) {
+    p_shift <- base$p_val %/% base$mult_main
+    adj_counts <- base$counts
+    h <- if (is.na(adj_counts["H"])) 0L else adj_counts[["H"]]
+    adj_counts["H"] <- h + p_shift
+    bases <- c(
+      bases,
+      list(list(counts = adj_counts, charge = base$charge + p_shift))
     )
+  }
+  options <- list()
+  for (b in bases) {
+    if (b$charge != 0L) {
+      # Permanently charged structure: the structure itself is the ion
+      options <- c(options, list(list(counts = b$counts, charge = b$charge)))
+    } else if (!is.null(add)) {
+      counts <- formula_add(b$counts * add$mult, add$delta)
+      options <- c(options, list(list(counts = counts, charge = add$charge)))
+    } else {
+      h <- c(H = 1L)
+      options <- c(
+        options,
+        list(
+          list(counts = formula_add(b$counts, h), charge = 1L),
+          list(counts = formula_add(b$counts, h, -1L), charge = -1L)
+        )
+      )
+    }
   }
   for (opt in options) {
     if (abs(opt$charge) != 1L || any(opt$counts < 0L)) {
@@ -433,7 +492,10 @@ discover_formula_ions <- function(
     keep <- fin & rel >= intensity_min & x[, 2L] > 0
     cnt <- ion$counts[ion$counts > 0L & names(ion$counts) != "H"]
     cnt_names <- sort(names(cnt), method = "radix")
-    cache_key <- paste(cnt_names, cnt[cnt_names], sep = "=", collapse = ";")
+    cache_key <- paste0(
+      "core:",
+      paste(cnt_names, cnt[cnt_names], sep = "=", collapse = ";")
+    )
     enum <- enum_cache[[cache_key]]
     if (is.null(enum)) {
       enum <- enumerate_subformula_cores(ion$counts)
@@ -468,6 +530,7 @@ discover_formula_ions <- function(
       ),
       rel = c(rel_k, rel_k),
       observed = c(mz_k, prec[[i]] - mz_k),
+      prec = c(rep(NA_real_, length(frag_r)), rep(prec[[i]], length(nl_r))),
       stringsAsFactors = FALSE
     )
     tok[[n_tok]] <- df_i[is.finite(r_vals) & r_vals > 0, , drop = FALSE]
@@ -517,9 +580,31 @@ window_formula_labels <- function(tokens, tab, dalton, ppm) {
     seq_along(tokens),
     function(j) {
       peaks <- by_type[[if (is_frag[[j]]) "frag" else "nl"]]
-      lo <- findInterval(value[[j]] - tol[[j]], peaks$observed) + 1L
-      hi <- findInterval(value[[j]] + tol[[j]], peaks$observed)
-      matched <- peaks$label[seq_len(hi - lo + 1L) + lo - 1L]
+      max_prec <- if (
+        !is_frag[[j]] && nrow(peaks) > 0L && "prec" %in% names(peaks)
+      ) {
+        fin_p <- is.finite(peaks$prec)
+        if (any(fin_p)) max(abs(peaks$prec[fin_p])) else 0
+      } else {
+        0
+      }
+      pad <- search_window_pad(max(tol[[j]], abs(value[[j]]), max_prec))
+      lo <- findInterval(
+        value[[j]] - tol[[j]] - pad,
+        peaks$observed,
+        left.open = TRUE
+      ) +
+        1L
+      hi <- findInterval(value[[j]] + tol[[j]] + pad, peaks$observed)
+      matched <- character(0)
+      if (hi >= lo) {
+        idx <- lo:hi
+        ok <- abs(peaks$observed[idx] - value[[j]]) <= tol[[j]]
+        if (!is_frag[[j]] && "prec" %in% names(peaks)) {
+          ok <- ok & peaks$prec[idx] - value[[j]] > 0
+        }
+        matched <- peaks$label[idx[ok]]
+      }
       paste(
         unique(c(
           sort(own[[tokens[[j]]]], method = "radix"),

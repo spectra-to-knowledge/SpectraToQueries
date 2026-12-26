@@ -51,7 +51,7 @@ calc_mcc_vec <- function(tp, fp, n_pos, total_spectra) {
 #' @noRd
 safe_ratio <- function(num, den) {
   out <- rep(NA_real_, length(num))
-  ok <- den > 0
+  ok <- !is.na(den) & den > 0
   out[ok] <- num[ok] / den[ok]
   out
 }

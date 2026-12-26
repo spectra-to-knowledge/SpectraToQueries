@@ -36,8 +36,8 @@ spectra_char_var <- function(spectra_obj, candidates) {
   if (length(hit) == 0L) {
     return(rep(NA_character_, length(spectra_obj)))
   }
-  x <- as.character(Spectra::spectraData(spectra_obj)[[hit[[1L]]]])
-  x[toupper(trimws(x)) %in% missing_value_labels] <- NA_character_
+  x <- trimws(as.character(Spectra::spectraData(spectra_obj)[[hit[[1L]]]]))
+  x[toupper(x) %in% missing_value_labels] <- NA_character_
   x
 }
 

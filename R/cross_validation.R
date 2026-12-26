@@ -78,10 +78,17 @@ inchi_skeleton_key <- function(inchi) {
   vapply(
     inchi,
     function(x) {
-      if (is.na(x) || !startsWith(x, "InChI=")) {
+      if (is.na(x)) {
+        return(NA_character_)
+      }
+      x <- trimws(x)
+      if (!grepl("^InChI=1S?/", x)) {
         return(NA_character_)
       }
       layers <- strsplit(sub("^InChI=1S?/", "", x), "/", fixed = TRUE)[[1L]]
+      if (length(layers) == 0L || !nzchar(layers[[1L]])) {
+        return(NA_character_)
+      }
       main <- c(layers[[1L]], layers[-1L][grepl("^[ch]", layers[-1L])])
       paste(main, collapse = "/")
     },

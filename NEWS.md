@@ -20,6 +20,22 @@ neutral-loss window described under "Breaking changes".
 - Peaks with zero intensity no longer count as present when queries are scored,
   matching upstream `massql`.
 
+## Fixes
+
+- `spectra_char_var()` trims leading and trailing whitespace before matching
+  missing-value placeholders.
+- `precursor_ion_formula()` accepts trailing charges on `FORMULA` (such as
+  `C20H18NO4+`), falls back to `INCHI` when `FORMULA` cannot be parsed, and
+  handles multi-component salt `/q` multipliers (`k*±z`) and `/p` layers.
+- `discover_formula_ions()` no longer fails on hydrogen-only ions and
+  `window_formula_labels()` matches `match_fragment_hits()` and
+  `match_nl_hits()` exactly (padded bounds, exact tolerance, and positive
+  neutral-loss target m/z).
+- `learn_rules(precursor_range = TRUE)` applies `n_spec_min` across the full
+  library before per-class precursor-range masking, matching its documentation.
+- `inchi_skeleton_key()` trims input and requires a non-empty `InChI=1[S]/` main
+  layer; `safe_ratio()` returns `NA_real_` for `NA` denominators.
+
 ## Validation
 
 - `cv_folds` adds `cv_mcc`, a pooled out-of-fold MCC. The whole pipeline is

@@ -415,6 +415,11 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       ncol = length(cand_cols),
       dimnames = list(labels, cand_cols)
     )
+    keep_cand <- colSums(base_hit_mat) >= p$n_spec_min
+    base_hit_mat <- base_hit_mat[, keep_cand, drop = FALSE]
+    hits_cls <- hits[keep_cand]
+    p_cls <- p
+    p_cls$n_spec_min <- 1L
     parts <- lapply(groups, function(s) {
       rng <- learn_precursor_range(
         precursor_mz,
@@ -425,13 +430,13 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       )
       mask <- precursor_range_mask(precursor_mz, rng)
       if (all(mask)) {
-        m_hits <- hits
+        m_hits <- hits_cls
         m_mat <- base_hit_mat
       } else {
-        m_hits <- lapply(hits, `&`, mask)
+        m_hits <- lapply(hits_cls, `&`, mask)
         m_mat <- base_hit_mat & mask
       }
-      res <- learn_conjunctions(m_hits, labels, p, s, merged_mat = m_mat)
+      res <- learn_conjunctions(m_hits, labels, p_cls, s, merged_mat = m_mat)
       list(res = res, rng = rng)
     })
     tabs <- lapply(parts, function(x) x$res$table)

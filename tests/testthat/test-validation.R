@@ -44,11 +44,16 @@ testthat::test_that("structure keys ignore stereochemistry and fall back", {
     "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/t1-/m0/s1",
     "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3/t1+/m1/s1",
     NA,
-    "C2H6O"
+    "C2H6O",
+    "  InChI=1S/CH4/h1H4  ",
+    "InChI=bad",
+    "InChI=1S/",
+    "InChI=1S//c1"
   ))
   testthat::expect_identical(keys[[1L]], keys[[2L]])
   testthat::expect_identical(keys[[1L]], "C2H6O/c1-2-3/h3H,2H2,1H3")
-  testthat::expect_true(all(is.na(keys[3:4])))
+  testthat::expect_identical(keys[[5L]], "CH4/h1H4")
+  testthat::expect_true(all(is.na(keys[c(3:4, 6:8)])))
 
   df <- make_two_class_df()
   df$INCHIKEY <- c("AAAAAAAAAAAAAA-XX", "AAAAAAAAAAAAAA-YY", NA, NA)

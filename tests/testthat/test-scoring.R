@@ -47,6 +47,10 @@ testthat::test_that("query matching helpers work across all branches", {
   testthat::expect_identical(hits[["50_nl"]], c(FALSE, TRUE, TRUE, FALSE))
   testthat::expect_identical(hits[["300_nl"]], rep(FALSE, 4L))
   testthat::expect_identical(hits[["250_nl"]], rep(FALSE, 4L))
+  testthat::expect_identical(
+    safe_ratio(c(1, 2, 3), c(2, 0, NA_real_)),
+    c(0.5, NA_real_, NA_real_)
+  )
 })
 
 testthat::test_that("parse_query_ions validates strictly without warnings", {

@@ -389,3 +389,119 @@ testthat::test_that("formula edge cases: Na/K RDBE, H-only, InChI, empty", {
   testthat::expect_identical(short_q$counts, c(C = 4L, H = 10L))
   testthat::expect_identical(short_q$charge, 0L)
 })
+
+testthat::test_that("formula parsing handles spaces, charges, and salts", {
+  # spectra_char_var trims whitespace while preserving NA
+  df_ws <- make_two_class_df()
+  df_ws$FORMULA <- c("  C2H6O  ", " N/A ", NA_character_, " C20H18NO4+ ")
+  testthat::expect_identical(
+    spectra_char_var(Spectra::Spectra(df_ws), "FORMULA"),
+    c("C2H6O", NA_character_, NA_character_, "C20H18NO4+")
+  )
+
+  # Trailing charge on FORMULA is accepted; invalid FORMULA falls back to InChI
+  berb_mz <- formula_mass(c(C = 20L, H = 18L, N = 1L, O = 4L)) - electron_mass()
+  berb_ion <- precursor_ion_formula(
+    formula = "C20H18NO4+",
+    adduct = "[M]+",
+    precursor_mz = berb_mz
+  )
+  testthat::expect_identical(
+    berb_ion$counts,
+    c(C = 20L, H = 18L, N = 1L, O = 4L)
+  )
+  testthat::expect_identical(berb_ion$charge, 1L)
+
+  fb_ion <- precursor_ion_formula(
+    inchi = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
+    formula = "invalid_formula",
+    adduct = "[M+H]+",
+    precursor_mz = formula_mass(c(C = 2L, H = 7L, O = 1L)) - electron_mass()
+  )
+  testthat::expect_identical(fb_ion$counts, c(C = 2L, H = 7L, O = 1L))
+
+  # Multi-component salt: /q uses stoichiometric k*z; /p is not blindly applied
+  # to the permanently charged main component (Berberine chloride / Na benzoate)
+  berb_salt <- parse_inchi_formula(
+    "InChI=1S/C20H18NO4.ClH/c1/h1/q+1;/p-1"
+  )
+  testthat::expect_identical(
+    berb_salt$counts,
+    c(C = 20L, H = 18L, N = 1L, O = 4L)
+  )
+  testthat::expect_identical(berb_salt$charge, 1L)
+
+  q_mult <- parse_inchi_formula("InChI=1S/2Cl.C4H12N2/c;1/h;1/q2*-1;+2")
+  testthat::expect_identical(q_mult$counts, c(C = 4L, H = 12L, N = 2L))
+  testthat::expect_identical(q_mult$charge, 2L)
+
+  # Sodium benzoate salt: secondary proton-adjusted candidate matches C7H5O2-
+  benz_mz <- formula_mass(c(C = 7L, H = 5L, O = 2L)) + electron_mass()
+  benz_ion <- precursor_ion_formula(
+    inchi = "InChI=1S/C7H6O2.Na/c8-7(9)6-4-2-1-3-5-6/h1-5H,(H,8,9);/q;+1/p-1",
+    precursor_mz = benz_mz
+  )
+  testthat::expect_identical(benz_ion$counts, c(C = 7L, H = 5L, O = 2L))
+  testthat::expect_identical(benz_ion$charge, -1L)
+
+  # H-only ion must not fail indexing enum_cache[[""]]
+  h3_mz <- formula_mass(c(H = 3L)) - electron_mass()
+  df_h <- make_spectra_df(
+    skeleton = "H",
+    mz = list(formula_mass(c(H = 1L)) - electron_mass()),
+    intensity = list(100),
+    precursorMz = h3_mz,
+    FORMULA = "H3+",
+    ADDUCT = "[M]+"
+  )
+  d_h <- discover_formula_ions(
+    Spectra::Spectra(df_h),
+    decimals = 4L,
+    intensity_min = 0,
+    n_spec_min = 1L,
+    zero_val = 0,
+    formula_ppm = 10,
+    formula_dalton = 0.002
+  )
+  testthat::expect_identical(d_h$n_annotated, 1L)
+})
+
+testthat::test_that("window_formula_labels checks tolerance and NL sign", {
+  tab <- data.frame(
+    token = c("100_frag", "50_nl", "50_nl", "100.01_frag"),
+    label = c("[A]+", "-B", "-ZERO", "[FAR]+"),
+    observed = c(100.0, 50.0, 50.0, 100.01 + 1e-12),
+    prec = c(NA_real_, 60.0, 50.0, NA_real_),
+    stringsAsFactors = FALSE
+  )
+  lbls <- window_formula_labels(
+    c("100_frag", "50_nl"),
+    tab,
+    dalton = 0.01,
+    ppm = 0
+  )
+  testthat::expect_identical(lbls[["100_frag"]], "[A]+")
+  testthat::expect_identical(lbls[["50_nl"]], "-B/-ZERO")
+  # A separate 50_nl token must not borrow labels from rows with prec - 50 <= 0
+  tab2 <- data.frame(
+    token = c("50.0001_nl", "50_nl"),
+    label = c("-VALID", "-BADPREC"),
+    observed = c(50.0001, 50.0),
+    prec = c(80.0, 50.0),
+    stringsAsFactors = FALSE
+  )
+  lbls2 <- window_formula_labels("50.0001_nl", tab2, dalton = 0.01, ppm = 0)
+  testthat::expect_identical(lbls2[["50.0001_nl"]], "-VALID")
+  # Non-finite prec rows safely yield max_prec = 0 without crashing
+  tab3 <- data.frame(
+    token = "20_nl",
+    label = "-X",
+    observed = 20.0,
+    prec = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  testthat::expect_identical(
+    window_formula_labels("20_nl", tab3, dalton = 0.01, ppm = 0)[["20_nl"]],
+    "-X"
+  )
+})

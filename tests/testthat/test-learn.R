@@ -494,3 +494,26 @@ testthat::test_that("extend_rule_dnf tracks completeness and ties", {
   )
   testthat::expect_true(all(r_na$search_complete))
 })
+
+testthat::test_that("learn_rules checks n_spec_min before precursor mask", {
+  # Ion 10_frag appears in 3 spectra total (2 in class A inside prec range,
+  # 1 in class B outside prec range). With n_spec_min = 3L, global support is
+  # 3 >= 3 even though only 2 hits fall inside class A's precursor window.
+  labels <- c("A", "A", "B", "B", "C", "C")
+  prec <- c(200, 200, 200, 500, 500, 500)
+  hits <- list(
+    "10_frag" = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE),
+    "20_frag" = c(FALSE, FALSE, TRUE, TRUE, TRUE, TRUE)
+  )
+  p <- learn_params(
+    n_skel_min = 2L,
+    n_spec_min = 3L,
+    precursor_range = TRUE,
+    precision_min = 0.5,
+    recall_min = 0.5,
+    mcc_min = 0.5
+  )
+  res <- learn_rules(hits, labels, prec, p)
+  testthat::expect_true("A" %in% res$skeleton)
+  testthat::expect_identical(res$combined_ions[res$skeleton == "A"], "10_frag")
+})
