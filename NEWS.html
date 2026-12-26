@@ -47,7 +47,7 @@ ul.task-list li input[type="checkbox"] {
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-c93025ad43199b37c97217bfed81a3d5.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
 <link href="site_libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="site_libs/bootstrap/bootstrap-4a6bee8f9ad5c68fe546d1c20e31a29a.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="site_libs/bootstrap/bootstrap-4f30b5cb68d65993f15a2f9c080fdc2d.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 <script id="quarto-search-options" type="application/json">{
   "location": "navbar",
   "copy-button": false,
@@ -208,6 +208,7 @@ ul.task-list li input[type="checkbox"] {
   <li><a href="#spectratoqueries-development-version" id="toc-spectratoqueries-development-version" class="nav-link active" data-scroll-target="#spectratoqueries-development-version">SpectraToQueries (development version)</a>
   <ul class="collapse">
   <li><a href="#breaking-changes" id="toc-breaking-changes" class="nav-link" data-scroll-target="#breaking-changes">Breaking changes</a></li>
+  <li><a href="#fixes" id="toc-fixes" class="nav-link" data-scroll-target="#fixes">Fixes</a></li>
   <li><a href="#validation" id="toc-validation" class="nav-link" data-scroll-target="#validation">Validation</a></li>
   <li><a href="#new-features" id="toc-new-features" class="nav-link" data-scroll-target="#new-features">New features</a></li>
   </ul></li>
@@ -248,6 +249,16 @@ ul.task-list li input[type="checkbox"] {
 <li><code>to_massql()</code> emits <code>MS2PROD=(a OR b)</code> / <code>MS2NL=(a OR b)</code> only when all alternatives share one tolerance (<code>ppm = 0</code>, or <code>dalton = 0</code>). Upstream <code>massql</code> applied the window of the largest m/z to every alternative; such rules are now separate queries joined by <code>query_sep</code>.</li>
 <li><code>to_massql()</code> never emits <code>TOLERANCEMZ=0</code>, which matches nothing in upstream <code>massql</code> (open bounds): <code>dalton = 0, ppm = 0</code> gives <code>TOLERANCEMZ=0.000001</code>.</li>
 <li>Peaks with zero intensity no longer count as present when queries are scored, matching upstream <code>massql</code>.</li>
+</ul>
+</section>
+<section id="fixes" class="level2">
+<h2 class="anchored" data-anchor-id="fixes">Fixes</h2>
+<ul>
+<li><code>spectra_char_var()</code> trims leading and trailing whitespace before matching missing-value placeholders.</li>
+<li><code>precursor_ion_formula()</code> accepts trailing charges on <code>FORMULA</code> (such as <code>C20H18NO4+</code>), falls back to <code>INCHI</code> when <code>FORMULA</code> cannot be parsed, and handles multi-component salt <code>/q</code> multipliers (<code>k*±z</code>) and <code>/p</code> layers.</li>
+<li><code>discover_formula_ions()</code> no longer fails on hydrogen-only ions and <code>window_formula_labels()</code> matches <code>match_fragment_hits()</code> and <code>match_nl_hits()</code> exactly (padded bounds, exact tolerance, and positive neutral-loss target m/z).</li>
+<li><code>learn_rules(precursor_range = TRUE)</code> applies <code>n_spec_min</code> across the full library before per-class precursor-range masking, matching its documentation.</li>
+<li><code>inchi_skeleton_key()</code> trims input and requires a non-empty <code>InChI=1[S]/</code> main layer; <code>safe_ratio()</code> returns <code>NA_real_</code> for <code>NA</code> denominators.</li>
 </ul>
 </section>
 <section id="validation" class="level2">
