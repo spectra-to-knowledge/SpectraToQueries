@@ -34,7 +34,6 @@ testthat::test_that("formula arithmetic, masses, and Hill formatting", {
     format_formula_matrix(cbind(O = 1L, H = 2L)),
     "H2O"
   )
-  testthat::expect_identical(electron_mass(), 0.00054857990946)
 })
 
 testthat::test_that("parse_inchi_formula handles salts, charge and protons", {
@@ -93,7 +92,7 @@ testthat::test_that("parse_adduct parses common adducts", {
 
 testthat::test_that("precursor_ion_formula derives and checks ion formulas", {
   inchi <- "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"
-  mh <- formula_mass(c(C = 2L, H = 7L, O = 1L)) - electron_mass()
+  mh <- formula_mass(c(C = 2L, H = 7L, O = 1L)) - electron_mass_da
   ion <- precursor_ion_formula(
     inchi = inchi,
     adduct = "[M+H]+",
@@ -116,7 +115,7 @@ testthat::test_that("precursor_ion_formula derives and checks ion formulas", {
     precursor_ion_formula(inchi = inchi, precursor_mz = mh)$charge,
     1L
   )
-  m_h <- formula_mass(c(C = 2L, H = 5L, O = 1L)) + electron_mass()
+  m_h <- formula_mass(c(C = 2L, H = 5L, O = 1L)) + electron_mass_da
   testthat::expect_identical(
     precursor_ion_formula(inchi = inchi, precursor_mz = m_h)$charge,
     -1L
@@ -136,7 +135,7 @@ testthat::test_that("precursor_ion_formula derives and checks ion formulas", {
   )
   # Permanent cation: structure is the ion whatever the adduct says
   cat_inchi <- "InChI=1S/C4H12N/c1-5(2,3)4/h1-4H3/q+1"
-  cat_mz <- formula_mass(c(C = 4L, H = 12L, N = 1L)) - electron_mass()
+  cat_mz <- formula_mass(c(C = 4L, H = 12L, N = 1L)) - electron_mass_da
   testthat::expect_identical(
     precursor_ion_formula(
       inchi = cat_inchi,
@@ -157,7 +156,7 @@ testthat::test_that("precursor_ion_formula derives and checks ion formulas", {
     )
   )
   # An adduct may remove an element entirely: ethanol [M+H-H2O]+ is C2H5+
-  c2h5 <- formula_mass(c(C = 2L, H = 5L)) - electron_mass()
+  c2h5 <- formula_mass(c(C = 2L, H = 5L)) - electron_mass_da
   dehydrated <- precursor_ion_formula(
     inchi = inchi,
     adduct = "[M+H-H2O]+",
@@ -178,7 +177,7 @@ testthat::test_that("subformula enumeration and RDBE", {
 
 testthat::test_that("annotate_peak_formulas assigns closest valid subformula", {
   ion <- list(counts = c(C = 10L, H = 13L, N = 2L), charge = 1L)
-  c10h10n <- formula_mass(c(C = 10L, H = 10L, N = 1L)) - electron_mass()
+  c10h10n <- formula_mass(c(C = 10L, H = 10L, N = 1L)) - electron_mass_da
   ann <- annotate_peak_formulas(c(c10h10n + 0.0005, 99.9, NA), ion)
   testthat::expect_identical(nrow(ann), 1L)
   testthat::expect_identical(ann$peak, 1L)
@@ -186,23 +185,23 @@ testthat::test_that("annotate_peak_formulas assigns closest valid subformula", {
   testthat::expect_identical(ann$loss_formula, "H3N")
   testthat::expect_equal(ann$loss_mass, 17.0265491, tolerance = 1e-6)
   # Precursor peak itself, unexplained or non-finite peaks give no rows
-  prec <- formula_mass(ion$counts) - electron_mass()
+  prec <- formula_mass(ion$counts) - electron_mass_da
   testthat::expect_identical(nrow(annotate_peak_formulas(prec, ion)), 0L)
   testthat::expect_identical(nrow(annotate_peak_formulas(NA_real_, ion)), 0L)
   testthat::expect_identical(nrow(annotate_peak_formulas(5.5, ion)), 0L)
   # Ions without hydrogen
   co2 <- list(counts = c(C = 1L, O = 2L), charge = 1L)
-  co <- formula_mass(c(C = 1L, O = 1L)) - electron_mass()
+  co <- formula_mass(c(C = 1L, O = 1L)) - electron_mass_da
   testthat::expect_identical(annotate_peak_formulas(co, co2)$formula, "CO")
-  cho <- formula_mass(c(C = 1L, H = 1L, O = 1L)) - electron_mass()
+  cho <- formula_mass(c(C = 1L, H = 1L, O = 1L)) - electron_mass_da
   testthat::expect_identical(nrow(annotate_peak_formulas(cho, co2)), 0L)
   # Saturated even-electron ions (RDBE = -0.5) are valid: NH4+ from C2H8N+
   amine <- list(counts = c(C = 2L, H = 8L, N = 1L), charge = 1L)
-  nh4 <- formula_mass(c(H = 4L, N = 1L)) - electron_mass()
+  nh4 <- formula_mass(c(H = 4L, N = 1L)) - electron_mass_da
   testthat::expect_identical(annotate_peak_formulas(nh4, amine)$formula, "H4N")
   # Negative-mode ions add the electron mass
   neg <- list(counts = c(C = 2L, H = 5L, O = 2L), charge = -1L)
-  hcoo <- formula_mass(c(C = 1L, H = 1L, O = 2L)) + electron_mass()
+  hcoo <- formula_mass(c(C = 1L, H = 1L, O = 2L)) + electron_mass_da
   testthat::expect_identical(annotate_peak_formulas(hcoo, neg)$formula, "CHO2")
 })
 
@@ -282,7 +281,7 @@ testthat::test_that("discover_formula_ions builds formula-annotated tokens", {
 testthat::test_that("formula labels name every formula a condition matches", {
   # Losses CH3NO (45.0215), C2H5O (45.0340) and C2H7N (45.0578)
   ion <- c(C = 10L, H = 15L, N = 2L, O = 1L)
-  prec <- formula_mass(ion) - electron_mass()
+  prec <- formula_mass(ion) - electron_mass_da
   loss <- c(
     formula_mass(c(C = 1L, H = 3L, N = 1L, O = 1L)),
     formula_mass(c(C = 2L, H = 5L, O = 1L)),
@@ -342,8 +341,8 @@ testthat::test_that("formula mode recovers theoretical m/z of MIADB ions", {
 
 testthat::test_that("negative-mode discovery labels anions", {
   inchi <- "InChI=1S/C2H4O2/c1-2(3)4/h1H3,(H,3,4)"
-  prec <- formula_mass(c(C = 2L, H = 3L, O = 2L)) + electron_mass()
-  oh <- formula_mass(c(H = 1L, O = 1L)) + electron_mass()
+  prec <- formula_mass(c(C = 2L, H = 3L, O = 2L)) + electron_mass_da
+  oh <- formula_mass(c(H = 1L, O = 1L)) + electron_mass_da
   df <- make_spectra_df(
     skeleton = c("A", "A"),
     mz = list(oh, oh),
@@ -364,14 +363,14 @@ testthat::test_that("formula edge cases: Na/K RDBE, H-only, InChI, empty", {
   testthat::expect_identical(dim(h_enum$cores), c(1L, 0L))
   testthat::expect_identical(h_enum$masses, 0.0)
   h_ion <- list(counts = c(H = 3L), charge = 1L)
-  h_mz <- formula_mass(c(H = 1L)) - electron_mass()
+  h_mz <- formula_mass(c(H = 1L)) - electron_mass_da
   ann_h <- annotate_peak_formulas(h_mz, h_ion)
   testthat::expect_identical(ann_h$formula, "H")
   testthat::expect_identical(ann_h$loss_formula, "H2")
   # Empty formula is never assigned in negative mode near electron mass
   neg_ion <- list(counts = c(C = 1L, H = 2L, O = 1L), charge = -1L)
   testthat::expect_identical(
-    nrow(annotate_peak_formulas(electron_mass(), neg_ion)),
+    nrow(annotate_peak_formulas(electron_mass_da, neg_ion)),
     0L
   )
   # Empty when all core masses exceed max(mz) - e_shift + max(tol)
@@ -400,7 +399,8 @@ testthat::test_that("formula parsing handles spaces, charges, and salts", {
   )
 
   # Trailing charge on FORMULA is accepted; invalid FORMULA falls back to InChI
-  berb_mz <- formula_mass(c(C = 20L, H = 18L, N = 1L, O = 4L)) - electron_mass()
+  berb_mz <- formula_mass(c(C = 20L, H = 18L, N = 1L, O = 4L)) -
+    electron_mass_da
   berb_ion <- precursor_ion_formula(
     formula = "C20H18NO4+",
     adduct = "[M]+",
@@ -416,7 +416,7 @@ testthat::test_that("formula parsing handles spaces, charges, and salts", {
     inchi = "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
     formula = "invalid_formula",
     adduct = "[M+H]+",
-    precursor_mz = formula_mass(c(C = 2L, H = 7L, O = 1L)) - electron_mass()
+    precursor_mz = formula_mass(c(C = 2L, H = 7L, O = 1L)) - electron_mass_da
   )
   testthat::expect_identical(fb_ion$counts, c(C = 2L, H = 7L, O = 1L))
 
@@ -436,7 +436,7 @@ testthat::test_that("formula parsing handles spaces, charges, and salts", {
   testthat::expect_identical(q_mult$charge, 2L)
 
   # Sodium benzoate salt: secondary proton-adjusted candidate matches C7H5O2-
-  benz_mz <- formula_mass(c(C = 7L, H = 5L, O = 2L)) + electron_mass()
+  benz_mz <- formula_mass(c(C = 7L, H = 5L, O = 2L)) + electron_mass_da
   benz_ion <- precursor_ion_formula(
     inchi = "InChI=1S/C7H6O2.Na/c8-7(9)6-4-2-1-3-5-6/h1-5H,(H,8,9);/q;+1/p-1",
     precursor_mz = benz_mz
@@ -445,10 +445,10 @@ testthat::test_that("formula parsing handles spaces, charges, and salts", {
   testthat::expect_identical(benz_ion$charge, -1L)
 
   # H-only ion must not fail indexing enum_cache[[""]]
-  h3_mz <- formula_mass(c(H = 3L)) - electron_mass()
+  h3_mz <- formula_mass(c(H = 3L)) - electron_mass_da
   df_h <- make_spectra_df(
     skeleton = "H",
-    mz = list(formula_mass(c(H = 1L)) - electron_mass()),
+    mz = list(formula_mass(c(H = 1L)) - electron_mass_da),
     intensity = list(100),
     precursorMz = h3_mz,
     FORMULA = "H3+",

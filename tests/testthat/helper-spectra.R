@@ -51,10 +51,10 @@ make_miadb_subset <- function(
 make_formula_df <- function() {
   inchi <- "InChI=1S/C10H12N2/c1-2-11-12-9-7-5-3-4-6-8-10-9/h3-8,11-12H,2H2,1H3"
   ion <- list(counts = c(C = 10L, H = 13L, N = 2L), charge = 1L)
-  prec <- formula_mass(ion$counts) - electron_mass()
-  f1 <- formula_mass(c(C = 10L, H = 10L, N = 1L)) - electron_mass()
-  f2 <- formula_mass(c(C = 8L, H = 8L, N = 1L)) - electron_mass()
-  f3 <- formula_mass(c(C = 7L, H = 7L)) - electron_mass()
+  prec <- formula_mass(ion$counts) - electron_mass_da
+  f1 <- formula_mass(c(C = 10L, H = 10L, N = 1L)) - electron_mass_da
+  f2 <- formula_mass(c(C = 8L, H = 8L, N = 1L)) - electron_mass_da
+  f3 <- formula_mass(c(C = 7L, H = 7L)) - electron_mass_da
   df <- make_spectra_df(
     skeleton = c("A", "A", "A", "B", "B", "B"),
     mz = list(

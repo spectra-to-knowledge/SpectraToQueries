@@ -16,13 +16,6 @@ element_masses_da <- c(
 )
 electron_mass_da <- 0.00054857990946
 
-#' @title Electron mass (Da)
-#' @keywords internal
-#' @noRd
-electron_mass <- function() {
-  electron_mass_da
-}
-
 #' @title Parse a molecular formula into element counts
 #' @description Parses Hill-like formulas such as `"C20H25N2O"`. Returns a
 #'   named integer vector, or `NULL` when the formula is empty, malformed, or
