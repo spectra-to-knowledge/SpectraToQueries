@@ -522,6 +522,7 @@ discover_formula_ions <- function(
         paste0("-", ann$loss_formula)
       ),
       rel = c(rel_k, rel_k),
+      mz = c(mz_k, mz_k),
       observed = c(mz_k, prec[[i]] - mz_k),
       prec = c(rep(NA_real_, length(frag_r)), rep(prec[[i]], length(nl_r))),
       stringsAsFactors = FALSE
@@ -556,7 +557,7 @@ discover_formula_ions <- function(
 
 #' @title Label ion tokens with the formulas of the peaks they match
 #' @param tokens Character vector of `_frag` / `_nl` tokens.
-#' @param tab Annotated peaks: `token`, `label`, and `observed` m/z or loss.
+#' @param tab Annotated peaks: `token`, `label`, `mz`, `observed`, and `prec`.
 #' @return Named character vector; formulas of one token are joined with `"/"`,
 #'   those the token was computed from first.
 #' @keywords internal
@@ -573,11 +574,8 @@ window_formula_labels <- function(tokens, tab, dalton, ppm) {
     seq_along(tokens),
     function(j) {
       peaks <- by_type[[if (is_frag[[j]]) "frag" else "nl"]]
-      max_prec <- if (
-        !is_frag[[j]] && nrow(peaks) > 0L && "prec" %in% names(peaks)
-      ) {
-        fin_p <- is.finite(peaks$prec)
-        if (any(fin_p)) max(abs(peaks$prec[fin_p])) else 0
+      max_prec <- if (!is_frag[[j]] && nrow(peaks) > 0L) {
+        max(abs(peaks$prec))
       } else {
         0
       }
@@ -592,9 +590,11 @@ window_formula_labels <- function(tokens, tab, dalton, ppm) {
       matched <- character(0)
       if (hi >= lo) {
         idx <- lo:hi
-        ok <- abs(peaks$observed[idx] - value[[j]]) <= tol[[j]]
-        if (!is_frag[[j]] && "prec" %in% names(peaks)) {
-          ok <- ok & peaks$prec[idx] - value[[j]] > 0
+        ok <- if (is_frag[[j]]) {
+          abs(peaks$observed[idx] - value[[j]]) <= tol[[j]]
+        } else {
+          tmz <- peaks$prec[idx] - value[[j]]
+          tmz > 0 & abs(peaks$mz[idx] - tmz) <= tol[[j]]
         }
         matched <- peaks$label[idx[ok]]
       }

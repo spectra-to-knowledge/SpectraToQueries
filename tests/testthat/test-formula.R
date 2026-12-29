@@ -470,6 +470,7 @@ testthat::test_that("window_formula_labels checks tolerance and NL sign", {
   tab <- data.frame(
     token = c("100_frag", "50_nl", "50_nl", "100.01_frag"),
     label = c("[A]+", "-B", "-ZERO", "[FAR]+"),
+    mz = c(100.0, 10.0, 0.0, 100.01 + 1e-12),
     observed = c(100.0, 50.0, 50.0, 100.01 + 1e-12),
     prec = c(NA_real_, 60.0, 50.0, NA_real_),
     stringsAsFactors = FALSE
@@ -486,22 +487,44 @@ testthat::test_that("window_formula_labels checks tolerance and NL sign", {
   tab2 <- data.frame(
     token = c("50.0001_nl", "50_nl"),
     label = c("-VALID", "-BADPREC"),
+    mz = c(29.9999, 0.0),
     observed = c(50.0001, 50.0),
     prec = c(80.0, 50.0),
     stringsAsFactors = FALSE
   )
   lbls2 <- window_formula_labels("50.0001_nl", tab2, dalton = 0.01, ppm = 0)
   testthat::expect_identical(lbls2[["50.0001_nl"]], "-VALID")
-  # Non-finite prec rows safely yield max_prec = 0 without crashing
-  tab3 <- data.frame(
-    token = "20_nl",
-    label = "-X",
-    observed = 20.0,
-    prec = NA_real_,
-    stringsAsFactors = FALSE
-  )
-  testthat::expect_identical(
-    window_formula_labels("20_nl", tab3, dalton = 0.01, ppm = 0)[["20_nl"]],
-    "-X"
-  )
+  # Exact ULP parity with match_nl_hits() when prec >> mz_k
+  prec <- 500.3
+  nl <- 495.2
+  tol <- 0.01
+  tmz <- prec - nl
+  for (k in -5:5) {
+    mz_k <- tmz - tol + k * .Machine$double.eps * tmz
+    tab_k <- data.frame(
+      token = c("495.2_nl", "495.19_nl"),
+      label = c("-OWN", "-NEIGHBOR"),
+      mz = c(tmz, mz_k),
+      observed = c(nl, prec - mz_k),
+      prec = c(prec, prec),
+      stringsAsFactors = FALSE
+    )
+    m_hit <- match_nl_hits(
+      nl,
+      list(mz_k),
+      prec,
+      1L,
+      dalton = tol,
+      ppm = 0,
+      n_spec = 1L
+    )[[1L]]
+    w_hit <- grepl(
+      "-NEIGHBOR",
+      window_formula_labels("495.2_nl", tab_k, dalton = tol, ppm = 0)[[
+        "495.2_nl"
+      ]],
+      fixed = TRUE
+    )
+    testthat::expect_identical(w_hit, m_hit)
+  }
 })
