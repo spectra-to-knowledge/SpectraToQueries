@@ -71,64 +71,6 @@ assign_grouped_folds <- function(skeleton, cv_folds, groups = NULL) {
   fold_id
 }
 
-#' @title Structure group key from a standard InChI (formula, c and h layers)
-#' @keywords internal
-#' @noRd
-inchi_skeleton_key <- function(inchi) {
-  vapply(
-    inchi,
-    function(x) {
-      if (is.na(x)) {
-        return(NA_character_)
-      }
-      x <- trimws(x)
-      if (!grepl("^InChI=1S?/", x)) {
-        return(NA_character_)
-      }
-      layers <- strsplit(sub("^InChI=1S?/", "", x), "/", fixed = TRUE)[[1L]]
-      if (length(layers) == 0L || !nzchar(layers[[1L]])) {
-        return(NA_character_)
-      }
-      main <- c(layers[[1L]], layers[-1L][grepl("^[ch]", layers[-1L])])
-      paste(main, collapse = "/")
-    },
-    character(1L),
-    USE.NAMES = FALSE
-  )
-}
-
-#' @title Group spectra by chemical structure for leakage-free resampling
-#' @description Spectra sharing an InChIKey first block, the InChI main layers
-#'   (formula, connectivity, hydrogens; stereo ignored) or the SMILES string
-#'   belong to one group, also when they are linked through a third spectrum.
-#'   Spectra without structure form singleton groups.
-#' @return Integer group ids, one per spectrum.
-#' @keywords internal
-#' @noRd
-structure_groups <- function(spectra_obj) {
-  inchikey <- spectra_char_var(
-    spectra_obj,
-    c("INCHIKEY", "inchikey", "InChIKey")
-  )
-  inchi <- spectra_char_var(spectra_obj, c("INCHI", "inchi", "InChI"))
-  ids <- list(
-    substr(inchikey, 1L, 14L),
-    inchi_skeleton_key(inchi),
-    spectra_char_var(spectra_obj, c("SMILES", "smiles"))
-  )
-  grp <- seq_along(inchi)
-  repeat {
-    previous <- grp
-    for (id in ids) {
-      known <- !is.na(id)
-      grp[known] <- stats::ave(grp[known], id[known], FUN = min)
-    }
-    if (identical(grp, previous)) {
-      return(match(grp, unique(grp)))
-    }
-  }
-}
-
 #' @title Number of training spectra a class needs inside one CV fold
 #' @description Scales `n_skel_min` by the training share `(k - 1) / k`, so a
 #'   class that qualifies on the full library still qualifies on most

@@ -150,6 +150,39 @@ testthat::test_that("DESCRIPTION Collate and namespace imports stay in sync", {
     testthat::expect_true(
       all(r_pkgs %in% c(imports_pkgs, "SpectraToQueries", "base"))
     )
+
+    file_defs <- lapply(collate_files, function(f) {
+      exprs <- parse(file.path(r_dir, f))
+      defs <- character()
+      for (e in exprs) {
+        if (
+          is.call(e) &&
+            identical(e[[1L]], as.symbol("<-")) &&
+            is.symbol(e[[2L]])
+        ) {
+          defs <- c(defs, as.character(e[[2L]]))
+        }
+      }
+      list(defs = defs, syms = unique(all.names(exprs)))
+    })
+    all_defs <- unlist(lapply(file_defs, `[[`, "defs"), use.names = FALSE)
+    seen_defs <- character()
+    forward_refs <- character()
+    for (i in seq_along(collate_files)) {
+      local_defs <- file_defs[[i]]$defs
+      fwd <- setdiff(
+        intersect(file_defs[[i]]$syms, all_defs),
+        c(seen_defs, local_defs)
+      )
+      if (length(fwd) > 0L) {
+        forward_refs <- c(
+          forward_refs,
+          sprintf("%s -> %s", collate_files[[i]], paste(fwd, collapse = ", "))
+        )
+      }
+      seen_defs <- c(seen_defs, local_defs)
+    }
+    testthat::expect_identical(forward_refs, character())
   }
 
   test_paths <- list.files(
