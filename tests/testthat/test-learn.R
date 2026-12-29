@@ -517,3 +517,36 @@ testthat::test_that("learn_rules checks n_spec_min before precursor mask", {
   testthat::expect_true("A" %in% res$skeleton)
   testthat::expect_identical(res$combined_ions[res$skeleton == "A"], "10_frag")
 })
+
+testthat::test_that("learn_rules ignores NA labels consistently across modes", {
+  fx <- make_learn_fixture()
+  fx_na <- fx
+  fx_na$labels[9L] <- NA_character_
+  fx_sub <- list(
+    labels = fx$labels[1:8],
+    hits = lapply(fx$hits, `[`, 1:8),
+    prec = fx$prec[1:8]
+  )
+
+  p1 <- learn_params(ions_max = 1L)
+  r1_na <- learn_rules(fx_na$hits, fx_na$labels, fx_na$prec, p1)
+  r1_sub <- learn_rules(fx_sub$hits, fx_sub$labels, fx_sub$prec, p1)
+  testthat::expect_identical(r1_na, r1_sub)
+  testthat::expect_true(
+    r1_na$combined_ions[r1_na$skeleton == "A"] %in% c("110_frag", "130_frag")
+  )
+  testthat::expect_equal(r1_na$mcc[r1_na$skeleton == "A"], 0.5774)
+
+  for (opts in list(
+    list(max_clauses = 2L),
+    list(precursor_range = TRUE),
+    list(n_spec_min = 3L),
+    list(precursor_range = TRUE, n_spec_min = 3L)
+  )) {
+    p_opt <- do.call(learn_params, opts)
+    testthat::expect_identical(
+      learn_rules(fx_na$hits, fx_na$labels, fx_na$prec, p_opt),
+      learn_rules(fx_sub$hits, fx_sub$labels, fx_sub$prec, p_opt)
+    )
+  }
+})

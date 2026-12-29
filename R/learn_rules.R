@@ -247,9 +247,10 @@ learn_conjunctions <- function(
     )
   }
   exhaustive <- identical(p$search, "exhaustive")
+  n_labeled <- sum(!is.na(labels))
   ions_list <- extract_candidate_ions(
     merged_mat = merged_mat,
-    total_spectra = length(labels),
+    total_spectra = n_labeled,
     n_skel_min = p$n_skel_min,
     n_spec_min = p$n_spec_min,
     ions_max = if (exhaustive) Inf else p$ions_max,
@@ -299,7 +300,7 @@ learn_conjunctions <- function(
   tab <- summarize_best_queries(
     candidates = candidates,
     skeleton_counts = table(labels),
-    total_spectra = length(labels),
+    total_spectra = n_labeled,
     decimals = p$decimals,
     dalton = p$dalton,
     ppm = p$ppm,
@@ -415,7 +416,8 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       ncol = length(cand_cols),
       dimnames = list(labels, cand_cols)
     )
-    keep_cand <- colSums(base_hit_mat) >= p$n_spec_min
+    keep_cand <- colSums(base_hit_mat[!is.na(labels), , drop = FALSE]) >=
+      p$n_spec_min
     base_hit_mat <- base_hit_mat[, keep_cand, drop = FALSE]
     hits_cls <- hits[keep_cand]
     p_cls <- p

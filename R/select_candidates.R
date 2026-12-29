@@ -425,6 +425,11 @@ extract_candidate_ions <- function(
   only_groups = NULL
 ) {
   groups_vec <- normalize_skeleton_labels(rownames(merged_mat))
+  if (anyNA(groups_vec)) {
+    labeled <- !is.na(groups_vec)
+    merged_mat <- merged_mat[labeled, , drop = FALSE]
+    groups_vec <- groups_vec[labeled]
+  }
   group_counts_tab <- table(groups_vec)
   group_count_vec <- as.integer(group_counts_tab[groups_vec])
 

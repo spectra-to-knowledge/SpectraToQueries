@@ -77,7 +77,7 @@ permutation_test_rules <- function(fit, p, groups) {
     perm[lib_idx] <- permute_group_labels(labels[lib_idx], groups)
     null_rules <- learn_rules(fit$hits, perm, fit$qd$precursor_mz, p)
     null_mcc <- null_rules$mcc[match(classes, null_rules$skeleton)]
-    null_mcc[is.na(null_mcc)] <- 0
+    null_mcc[is.na(null_mcc)] <- -Inf
     eligible <- tabulate(match(perm, classes), length(classes)) >= p$n_skel_min
     n_eligible <- n_eligible + eligible
     exceed <- exceed + (eligible & null_mcc >= obs - 1e-12)

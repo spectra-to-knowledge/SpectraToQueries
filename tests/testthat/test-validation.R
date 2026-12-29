@@ -764,3 +764,51 @@ testthat::test_that("validate checks control$cv_folds and empty CV", {
   testthat::expect_lt(boot_noisy$mcc_ci_lo, 1 / 3)
   testthat::expect_gt(boot_noisy$mcc_ci_hi, 1 / 3)
 })
+
+testthat::test_that("permutation_test_rules excludes failed null searches", {
+  fit0 <- list(
+    rules = data.frame(
+      skeleton = "A",
+      mcc = 0,
+      combined_ions = "100_frag",
+      massql = "",
+      prec_lo = NA_real_,
+      prec_hi = NA_real_,
+      stringsAsFactors = FALSE
+    ),
+    qd = list(
+      mz = rep(list(100), 8L),
+      precursor_mz = rep(300, 8L),
+      skeleton = c(rep("A", 4L), rep("B", 4L))
+    ),
+    hits = list(
+      "100_frag" = c(TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE)
+    )
+  )
+  fit0$rules$clauses <- list("100_frag")
+  p0 <- list(
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 4L,
+    intensity_min = 0,
+    ions_max = 2L,
+    n_skel_min = 4L,
+    n_spec_min = 1L,
+    mcc_min = 0,
+    precision_min = 0.5,
+    recall_min = 0,
+    zero_val = 0,
+    mrmr_redundancy_weight = 0.3,
+    verbose = FALSE,
+    feature_mode = "mz",
+    search = "mrmr",
+    max_clauses = 1L,
+    precursor_range = FALSE,
+    report = "full",
+    validate = TRUE,
+    has_background = FALSE,
+    control = stq_control(list(n_perm = 20L))
+  )
+  res <- with_seed(1L, permutation_test_rules(fit0, p0, 1:8))
+  testthat::expect_lt(res$perm_p, 1)
+})
