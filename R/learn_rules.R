@@ -408,7 +408,7 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       names(which(table(labels) >= p$n_skel_min)),
       background_label()
     )
-    groups <- sort(groups, method = "radix")
+    groups <- sort(as.character(groups), method = "radix")
     cand_cols <- names(hits)
     base_hit_mat <- matrix(
       unlist(hits, use.names = FALSE),

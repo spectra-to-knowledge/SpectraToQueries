@@ -549,4 +549,24 @@ testthat::test_that("learn_rules ignores NA labels consistently across modes", {
       learn_rules(fx_sub$hits, fx_sub$labels, fx_sub$prec, p_opt)
     )
   }
+
+  p_rng <- learn_params(precursor_range = TRUE)
+  testthat::expect_identical(
+    learn_rules(
+      list("100_frag" = rep(TRUE, 3L)),
+      rep(NA_character_, 3L),
+      rep(300, 3L),
+      p_rng
+    ),
+    empty_rule_table()
+  )
+  testthat::expect_identical(
+    learn_rules(
+      list("100_frag" = logical(0)),
+      character(0),
+      numeric(0),
+      p_rng
+    ),
+    empty_rule_table()
+  )
 })
