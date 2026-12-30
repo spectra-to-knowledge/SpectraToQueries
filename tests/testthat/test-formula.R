@@ -444,6 +444,36 @@ testthat::test_that("formula parsing handles spaces, charges, and salts", {
   testthat::expect_identical(benz_ion$counts, c(C = 7L, H = 5L, O = 2L))
   testthat::expect_identical(benz_ion$charge, -1L)
 
+  # Negative trailing charge and explicit charge magnitude on FORMULA
+  benz_neg <- precursor_ion_formula(
+    formula = "C7H5O2-",
+    adduct = "[M]-",
+    precursor_mz = benz_mz
+  )
+  testthat::expect_identical(benz_neg$counts, c(C = 7L, H = 5L, O = 2L))
+  testthat::expect_identical(benz_neg$charge, -1L)
+
+  benz_neg1 <- precursor_ion_formula(
+    formula = "C7H5O2-1",
+    adduct = "[M]-",
+    precursor_mz = benz_mz
+  )
+  testthat::expect_identical(benz_neg1$counts, c(C = 7L, H = 5L, O = 2L))
+  testthat::expect_identical(benz_neg1$charge, -1L)
+
+  testthat::expect_null(
+    precursor_ion_formula(formula = "C4H12N2+2", precursor_mz = 45.0)
+  )
+
+  # Multi-component salt with /p whose main component lacks hydrogen
+  hco3_mz <- formula_mass(c(C = 1L, H = 1L, O = 3L)) + electron_mass_da
+  hco3_ion <- precursor_ion_formula(
+    inchi = "InChI=1S/CO3.Na/c2-1(3)4;/q-2;+1/p+1",
+    precursor_mz = hco3_mz
+  )
+  testthat::expect_identical(hco3_ion$counts, c(C = 1L, O = 3L, H = 1L))
+  testthat::expect_identical(hco3_ion$charge, -1L)
+
   # H-only ion must not fail indexing enum_cache[[""]]
   h3_mz <- formula_mass(c(H = 3L)) - electron_mass_da
   df_h <- make_spectra_df(
