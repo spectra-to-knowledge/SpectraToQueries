@@ -407,3 +407,56 @@ testthat::test_that("to_massql validates precursor_range edge cases", {
     class = "stq_input_error"
   )
 })
+
+testthat::test_that("format_massql_tolerance ULP snap boundary is exact", {
+  step <- massql_tol_step_da
+  target_steps <- 10000
+  base_tol <- target_steps * step
+  eps <- .Machine$double.eps
+  for (d in seq(-80L, 128L, by = 8L)) {
+    tol_val <- base_tol * (1 + d * eps)
+    scaled <- tol_val / step
+    out <- format_massql_tolerance(100, dalton = tol_val, ppm = 0, int_mod = "")
+    near_exact <- abs(scaled - target_steps) <=
+      massql_tol_eps_ulps * eps * max(1, abs(scaled))
+    expected_steps <- if (near_exact || scaled < target_steps) {
+      target_steps
+    } else {
+      target_steps + 1
+    }
+    expected_tol <- fmt_num(expected_steps * step)
+    testthat::expect_identical(
+      out,
+      sprintf(":TOLERANCEMZ=%s", expected_tol)
+    )
+  }
+})
+
+testthat::test_that("4-variable Boolean AST matches absorbed DNF truth table", {
+  vars <- c("10_frag", "20_frag", "30_nl", "40_nl")
+  expr <- paste(
+    "(10_frag | 20_frag) & (30_nl | (10_frag & 40_nl))",
+    "| (20_frag & 30_nl)"
+  )
+  clauses <- parse_massql_dnf(expr)
+  grid <- expand.grid(
+    a = c(FALSE, TRUE),
+    b = c(FALSE, TRUE),
+    c = c(FALSE, TRUE),
+    d = c(FALSE, TRUE)
+  )
+  for (r in seq_len(nrow(grid))) {
+    env <- stats::setNames(as.logical(grid[r, ]), vars)
+    a <- env[["10_frag"]]
+    b <- env[["20_frag"]]
+    c_v <- env[["30_nl"]]
+    d <- env[["40_nl"]]
+    ast_val <- ((a | b) & (c_v | (a & d))) | (b & c_v)
+    dnf_val <- any(vapply(
+      clauses,
+      function(cl) all(env[cl]),
+      logical(1L)
+    ))
+    testthat::expect_identical(dnf_val, ast_val)
+  }
+})

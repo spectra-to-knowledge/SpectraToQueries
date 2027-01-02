@@ -1,3 +1,26 @@
+#' @name annotate-formula-internal
+#' @title Subformula Enumeration, RDBE, and Closed-Form Hydrogen Inversion
+#' @description Derives precursor ion formulas from `INCHI`/`FORMULA` plus
+#'   `ADDUCT`, enumerates heavy-atom subformula cores sorted by monoisotopic
+#'   mass, and annotates MS2 peaks with their closest valid subformula.
+#' @details
+#'   * Closed-form H inversion: for each heavy-atom core mass `m_c` and peak
+#'     `mz`, the nearest integer hydrogen count is
+#'     `h = round((mz - e_shift - m_c) / m_H)`, where
+#'     `e_shift = -charge * electron_mass_da`.
+#'   * Exact mass-window pruning: a core can match peak `mz` within `tol` with
+#'     `0 <= h <= h_max` only if
+#'     `mz - e_shift - tol - h_max * m_H <= m_c <= mz - e_shift + tol` (plus
+#'     `search_window_pad()`), located via `findInterval()` on sorted masses.
+#'   * RDBE constraint: `RDBE = (C + Si) - (H + F + Cl + Br + I + Na + K) / 2 +
+#'     (N + P + B) / 2 + 1 >= -0.5`; ties in `round(err, 9)` favor even-electron
+#'     ions (half-integer RDBE), then the original enumeration index `orig_idx`.
+#'   * Complexity: `O(P log C + sum |W_i|)` with `O(C)` core cache instead of
+#'     `O(P * C)` dense `outer()`/`sweep()` matrices.
+#' @keywords internal
+#' @noRd
+NULL
+
 element_masses_da <- c(
   C = 12.0,
   H = 1.00782503207,
@@ -268,7 +291,13 @@ precursor_ion_formula <- function(
 enumerate_subformula_cores <- function(counts) {
   heavy <- counts[names(counts) != "H" & counts > 0L]
   if (length(heavy) == 0L) {
-    return(list(cores = matrix(0L, nrow = 1L, ncol = 0L), masses = 0.0))
+    return(list(
+      cores = matrix(0L, nrow = 1L, ncol = 0L),
+      masses = 0.0,
+      orig_idx = 1L,
+      rdbe0 = 1.0,
+      nonempty = FALSE
+    ))
   }
   heavy <- heavy[sort(names(heavy), method = "radix")]
   grids <- lapply(heavy, function(n) 0:n)
@@ -276,7 +305,16 @@ enumerate_subformula_cores <- function(counts) {
   storage.mode(combos) <- "integer"
   colnames(combos) <- names(heavy)
   masses <- as.numeric(combos %*% element_masses_da[names(heavy)])
-  list(cores = combos, masses = masses)
+  ord <- order(masses)
+  combos <- combos[ord, , drop = FALSE]
+  masses <- masses[ord]
+  list(
+    cores = combos,
+    masses = masses,
+    orig_idx = ord,
+    rdbe0 = unname(formula_rdbe(combos, 0L)),
+    nonempty = rowSums(combos) > 0L
+  )
 }
 
 #' @title Ring and double bond equivalents of formula count rows
@@ -336,33 +374,73 @@ annotate_peak_formulas <- function(
   prec_mass <- formula_mass(ion$counts)
   mz <- peak_mz[ok_peaks]
   tol <- mz * ppm / 1e6 + dalton
-  keep_core <- enum$masses <= max(mz) - e_shift + max(tol)
-  if (!any(keep_core)) {
+  core_mat <- enum$cores
+  core_masses <- enum$masses
+  orig_idx <- enum$orig_idx
+  rdbe0 <- enum$rdbe0
+  nonempty <- enum$nonempty
+  target <- mz - e_shift
+  h_span <- h_max * m_h
+  pad <- search_window_pad(pmax(abs(target), tol, h_span))
+  lo_vec <- findInterval(
+    target - tol - h_span - pad,
+    core_masses,
+    left.open = TRUE
+  ) +
+    1L
+  hi_vec <- findInterval(target + tol + pad, core_masses)
+  n_mz <- length(mz)
+  hit_row <- integer(n_mz)
+  hit_core <- integer(n_mz)
+  hit_h <- integer(n_mz)
+  hit_theo <- numeric(n_mz)
+  n_hit <- 0L
+  for (i in seq_len(n_mz)) {
+    lo <- lo_vec[i]
+    hi <- hi_vec[i]
+    if (hi < lo) {
+      next
+    }
+    cand <- lo:hi
+    cm <- core_masses[cand]
+    h_c <- round((target[i] - cm) / m_h)
+    theo_c <- h_c * m_h + cm + e_shift
+    err_c <- abs(theo_c - mz[i])
+    rdbe_c <- rdbe0[cand] - h_c / 2
+    valid <- (nonempty[cand] | h_c > 0L) &
+      h_c >= 0 &
+      h_c <= h_max &
+      err_c <= tol[i] &
+      rdbe_c >= -0.5
+    if (!any(valid)) {
+      next
+    }
+    v_idx <- which(valid)
+    v_cand <- cand[v_idx]
+    v_score <- round(err_c[v_idx], 9L) + ((rdbe_c[v_idx] %% 1) == 0) * 1e-12
+    min_sc <- min(v_score)
+    tied <- which(v_score == min_sc)
+    pick <- if (length(tied) == 1L) {
+      tied
+    } else {
+      tied[which.min(orig_idx[v_cand[tied]])]
+    }
+    n_hit <- n_hit + 1L
+    hit_row[n_hit] <- i
+    hit_core[n_hit] <- v_cand[pick]
+    hit_h[n_hit] <- as.integer(h_c[v_idx[pick]])
+    hit_theo[n_hit] <- theo_c[v_idx[pick]]
+  }
+  if (n_hit == 0L) {
     return(empty)
   }
-  core_mat <- enum$cores[keep_core, , drop = FALSE]
-  core_masses <- enum$masses[keep_core]
-  # Peaks x cores matrices of required hydrogen counts and mass errors
-  h <- round(outer(mz - e_shift, core_masses, "-") / m_h)
-  theo <- sweep(h * m_h, 2L, core_masses, "+") + e_shift
-  err <- abs(theo - mz)
-  rdbe <- outer(rep(0, length(mz)), formula_rdbe(core_mat, 0L), "+") - h / 2
-  non_empty <- outer(rep(0L, length(mz)), rowSums(core_mat), "+") + h > 0L
-  valid <- non_empty & h >= 0 & h <= h_max & err <= tol & rdbe >= -0.5
-  has_hit <- rowSums(valid) > 0L
-  if (!any(has_hit)) {
-    return(empty)
-  }
-  err[!valid] <- Inf
-  # Smallest mass error first, then even-electron ions (half-integer RDBE)
-  odd <- (rdbe %% 1) == 0
-  score <- round(err, 9L) + odd * 1e-12
-  rows <- which(has_hit)
-  best <- max.col(-score[rows, , drop = FALSE], ties.method = "first")
-  sel <- cbind(rows, best)
+  rows <- hit_row[seq_len(n_hit)]
+  best <- hit_core[seq_len(n_hit)]
+  sel_h <- hit_h[seq_len(n_hit)]
+  sel_theo <- hit_theo[seq_len(n_hit)]
   frag_counts <- cbind(
     core_mat[best, , drop = FALSE],
-    H = as.integer(h[sel])
+    H = sel_h
   )
   ion_counts <- ion$counts[colnames(frag_counts)]
   ion_counts[is.na(ion_counts)] <- 0L
@@ -379,7 +457,7 @@ annotate_peak_formulas <- function(
   data.frame(
     peak = ok_peaks[rows[not_prec]],
     formula = format_formula_matrix(frag_counts),
-    mz_theo = theo[sel][not_prec],
+    mz_theo = sel_theo[not_prec],
     loss_formula = format_formula_matrix(loss_counts),
     loss_mass = prec_mass - frag_mass,
     stringsAsFactors = FALSE
@@ -505,29 +583,41 @@ discover_formula_ions <- function(
       next
     }
     n_annot <- n_annot + 1L
-    n_tok <- n_tok + 1L
     rel_k <- rel[keep][ann$peak]
     mz_k <- x[keep, 1L][ann$peak]
     frag_r <- round(ann$mz_theo, decimals)
     nl_r <- round(ann$loss_mass, decimals)
     r_vals <- c(frag_r, nl_r)
-    df_i <- data.frame(
+    ok_r <- is.finite(r_vals) & r_vals > 0
+    if (!any(ok_r)) {
+      next
+    }
+    n_tok <- n_tok + 1L
+    u_r <- unique(r_vals[ok_r])
+    u_fmt <- fmt_num(u_r)
+    r_fmt <- u_fmt[match(r_vals[ok_r], u_r)]
+    n_f <- length(frag_r)
+    ok_idx <- which(ok_r)
+    is_f_ok <- ok_idx <= n_f
+    tok_strs <- paste0(r_fmt, ifelse(is_f_ok, "_frag", "_nl"))
+    lbl_all <- c(
+      paste0("[", ann$formula, "]", if (ion$charge > 0L) "+" else "-"),
+      paste0("-", ann$loss_formula)
+    )
+    rel_all <- c(rel_k, rel_k)
+    mz_all <- c(mz_k, mz_k)
+    obs_all <- c(mz_k, prec[[i]] - mz_k)
+    prec_all <- c(rep(NA_real_, n_f), rep(prec[[i]], n_f))
+    tok[[n_tok]] <- data.frame(
       spec = i,
-      token = c(
-        sprintf("%s_frag", fmt_num(frag_r)),
-        sprintf("%s_nl", fmt_num(nl_r))
-      ),
-      label = c(
-        paste0("[", ann$formula, "]", if (ion$charge > 0L) "+" else "-"),
-        paste0("-", ann$loss_formula)
-      ),
-      rel = c(rel_k, rel_k),
-      mz = c(mz_k, mz_k),
-      observed = c(mz_k, prec[[i]] - mz_k),
-      prec = c(rep(NA_real_, length(frag_r)), rep(prec[[i]], length(nl_r))),
+      token = tok_strs,
+      label = lbl_all[ok_idx],
+      rel = rel_all[ok_idx],
+      mz = mz_all[ok_idx],
+      observed = obs_all[ok_idx],
+      prec = prec_all[ok_idx],
       stringsAsFactors = FALSE
     )
-    tok[[n_tok]] <- df_i[is.finite(r_vals) & r_vals > 0, , drop = FALSE]
   }
   empty <- list(
     ions = character(0),

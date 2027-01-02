@@ -1,3 +1,23 @@
+#' @name select-candidates-internal
+#' @title Candidate Preselection: Bit-Packed Deduplication and Forward mRMR
+#' @description Filters candidate ions per class, removes identical binary
+#'   incidence columns using 32-bit `packBits()` hashing, applies a greedy
+#'   hitting-set cover on 100%-recall ions, and selects remaining slots by
+#'   conjunctive MCC minus negative-class binary phi redundancy.
+#' @details
+#'   * mRMR objective at step `t`:
+#'     `max(MCC(j), max_a MCC(a & j)) - lambda * mean_{s in S} |phi(j, s)|`,
+#'     where `phi` is computed over non-target spectra only via sparse
+#'     positive-row `.colSums()` over logical varying columns.
+#'   * 32-bit deduplication partitions columns by popcount first, then hashes
+#'     32-row chunks via `packBits(..., type = "integer")`, eliminating early
+#'     unique columns without full matrix comparison.
+#'   * Complexity: `O(M * N / 32)` worst-case dedup and `O(K_max * M * N)`
+#'     forward mRMR over column-major logical matrices.
+#' @keywords internal
+#' @noRd
+NULL
+
 bitpack_word_bits <- 32L
 
 #' @title Precompute negative-class column proportions, SDs, and variance mask
@@ -5,7 +25,7 @@ bitpack_word_bits <- 32L
 #' @noRd
 binary_col_stats <- function(neg_mat) {
   n <- nrow(neg_mat)
-  neg_cs <- colSums(neg_mat)
+  neg_cs <- .colSums(neg_mat, n, ncol(neg_mat))
   p_vec <- neg_cs / n
   list(
     p_vec = p_vec,
@@ -38,7 +58,8 @@ compute_abs_phi_to_cols <- function(
     varying_mask <- stats$varying_mask
   }
   var_rows <- which(varying_mask)
-  if (length(var_rows) == 0L) {
+  n_var <- length(var_rows)
+  if (n_var == 0L) {
     return(out)
   }
   p_var <- p_vec[var_rows]
@@ -49,7 +70,11 @@ compute_abs_phi_to_cols <- function(
       next
     }
     ones_j <- which(neg_mat[, j])
-    co_occ <- colSums(neg_mat[ones_j, var_rows, drop = FALSE])
+    co_occ <- .colSums(
+      neg_mat[ones_j, var_rows, drop = FALSE],
+      length(ones_j),
+      n_var
+    )
     cov_v <- co_occ / n - p_var * p_vec[j]
     phi_v <- abs(cov_v / (sd_var * sd_vec[j]))
     phi_v[phi_v > 1.0] <- 1.0
@@ -80,7 +105,11 @@ select_hitting_set_ions <- function(cand_recall, neg_mat, ions_max) {
   rem_diag <- setdiff(diag_pool, selected[seq_len(n_sel)])
 
   while (length(rem_diag) > 0L && length(fp_idx) > 0L && n_sel < ions_max) {
-    fp_after <- colSums(neg_mat[fp_idx, rem_diag, drop = FALSE])
+    fp_after <- .colSums(
+      neg_mat[fp_idx, rem_diag, drop = FALSE],
+      length(fp_idx),
+      length(rem_diag)
+    )
     min_pos <- which.min(fp_after)
     if (fp_after[min_pos] < length(fp_idx)) {
       chosen_d <- rem_diag[min_pos]
@@ -113,17 +142,23 @@ update_conj_cache <- function(
 ) {
   ac_pos <- which(ac_vec[is_group])
   ac_neg <- which(ac_vec[neg_mask])
+  n_rem <- length(remaining)
   tp_v <- if (length(ac_pos) > 0L) {
-    colSums(pos_mat[ac_pos, remaining, drop = FALSE])
+    .colSums(pos_mat[ac_pos, remaining, drop = FALSE], length(ac_pos), n_rem)
   } else {
-    numeric(length(remaining))
+    numeric(n_rem)
   }
   fp_v <- if (length(ac_neg) > 0L) {
-    colSums(neg_mat[ac_neg, remaining, drop = FALSE])
+    .colSums(neg_mat[ac_neg, remaining, drop = FALSE], length(ac_neg), n_rem)
   } else {
-    numeric(length(remaining))
+    numeric(n_rem)
   }
-  mcc_v <- calc_mcc_vec(tp_v, fp_v, n_pos, total_spectra)
+  mcc_v <- calc_mcc_counts_fast(
+    tp_v,
+    fp_v,
+    as.numeric(n_pos),
+    as.numeric(total_spectra)
+  )
   better <- mcc_v > ac_mcc & mcc_v > cache$mcc[remaining]
   if (any(better)) {
     idx_b <- remaining[better]
@@ -436,7 +471,7 @@ extract_candidate_ions <- function(
   # Count ion presence across all spectra so small-group FPs are included
   nz_mat <- !is.na(merged_mat) &
     (if (is.logical(merged_mat)) merged_mat else merged_mat != 0)
-  col_counts <- colSums(nz_mat)
+  col_counts <- .colSums(nz_mat, nrow(nz_mat), ncol(nz_mat))
   keep_ions <- col_counts >= n_spec_min
   nz_mat <- nz_mat[, keep_ions, drop = FALSE]
   col_counts <- col_counts[keep_ions]

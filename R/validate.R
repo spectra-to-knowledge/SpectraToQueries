@@ -1,3 +1,27 @@
+#' @name validate-internal
+#' @title Conditional Permutation Test and Group-Preaggregated BLAS Bootstrap
+#' @description Estimates statistical significance and resampling uncertainty
+#'   for learned rules while preserving the caller's `.Random.seed` state.
+#' @details
+#'   * Conditional Phipson-Smyth permutation test: labels are assigned per
+#'     structure group (majority label, radix tie-break) and permuted via a
+#'     single `sample.int(n_grp)` draw per iteration. Only permutations giving
+#'     a class at least `n_skel_min` spectra enter its denominator:
+#'     `perm_p = (1 + exceed) / (n_eligible + 1)`, followed by BH adjustment
+#'     (`perm_q`). Invariant group mappings and filtered incidence matrix
+#'     `nz_mat` are hoisted outside the loop, and `emit_massql = FALSE` skips
+#'     MassQL compilation on null rules.
+#'   * Group-preaggregated BLAS bootstrap: per-group rule confusion counts
+#'     (`grp_pos`, `grp_tp`, `grp_fp` of shape `G x R`) and sizes `grp_size`
+#'     are tabulated once. Resample weight matrix `W` (`G x B`) records
+#'     `tabulate(sample.int(n_grp, replace = TRUE), n_grp)` for each draw, and
+#'     all `R x B` confusion matrices are evaluated via `crossprod()`.
+#'   * Complexity: permutation `O(B * T_learn)`; bootstrap `O(G * R * B)` BLAS
+#'     with exact integer counts in IEEE-754 double.
+#' @keywords internal
+#' @noRd
+NULL
+
 #' @title Evaluate an expression with a temporary RNG seed
 #' @description Restores the caller's `.Random.seed` (or its absence) on exit
 #'   so validation never perturbs the user's random stream.
@@ -69,13 +93,49 @@ permutation_test_rules <- function(fit, p, groups) {
   labels <- fit$qd$skeleton
   n_lib <- length(groups)
   lib_idx <- seq_len(n_lib)
+  lib_labels <- labels[lib_idx]
+  grp_ids <- unique(groups)
+  gi <- match(groups, grp_ids)
+  n_grp <- length(grp_ids)
+  grp_label <- vapply(
+    seq_len(n_grp),
+    function(g) {
+      tab <- table(lib_labels[gi == g])
+      sort(names(tab)[tab == max(tab)], method = "radix")[[1L]]
+    },
+    character(1L)
+  )
+  cand_cols <- names(fit$hits)
+  base_hit_mat <- matrix(
+    unlist(fit$hits, use.names = FALSE),
+    nrow = length(labels),
+    ncol = length(cand_cols),
+    dimnames = list(labels, cand_cols)
+  )
+  valid_lab <- !is.na(labels)
+  keep_cand <- .colSums(
+    base_hit_mat[valid_lab, , drop = FALSE],
+    sum(valid_lab),
+    ncol(base_hit_mat)
+  ) >=
+    p$n_spec_min
+  nz_mat <- base_hit_mat[, keep_cand, drop = FALSE]
+  hits_sub <- fit$hits[keep_cand]
+
   exceed <- numeric(length(classes))
   n_eligible <- numeric(length(classes))
   n_perm <- as.integer(p$control$n_perm)
   for (b in seq_len(n_perm)) {
     perm <- labels
-    perm[lib_idx] <- permute_group_labels(labels[lib_idx], groups)
-    null_rules <- learn_rules(fit$hits, perm, fit$qd$precursor_mz, p)
+    perm[lib_idx] <- grp_label[sample.int(n_grp)][gi]
+    null_rules <- learn_rules(
+      hits_sub,
+      perm,
+      fit$qd$precursor_mz,
+      p,
+      base_hit_mat = nz_mat,
+      emit_massql = FALSE
+    )
     null_mcc <- null_rules$mcc[match(classes, null_rules$skeleton)]
     null_mcc[is.na(null_mcc)] <- -Inf
     eligible <- tabulate(match(perm, classes), length(classes)) >= p$n_skel_min
@@ -99,9 +159,16 @@ permutation_test_rules <- function(fit, p, groups) {
 bootstrap_rules <- function(fit, p, groups) {
   rules <- fit$rules
   labels <- fit$qd$skeleton
-  grp_rows <- split(seq_along(labels), groups)
-  hits <- lapply(seq_len(nrow(rules)), function(i) {
-    rule_hits(
+  n_rules <- nrow(rules)
+  grp_ids <- sort(unique(groups))
+  gi <- match(groups, grp_ids)
+  n_grp <- length(grp_ids)
+  grp_size <- as.double(tabulate(gi, n_grp))
+  grp_pos <- matrix(0.0, nrow = n_grp, ncol = n_rules)
+  grp_tp <- matrix(0.0, nrow = n_grp, ncol = n_rules)
+  grp_fp <- matrix(0.0, nrow = n_grp, ncol = n_rules)
+  for (i in seq_len(n_rules)) {
+    h_i <- rule_hits(
       rules$clauses[[i]],
       c(rules$prec_lo[[i]], rules$prec_hi[[i]]),
       fit$qd,
@@ -109,30 +176,31 @@ bootstrap_rules <- function(fit, p, groups) {
       p$ppm,
       hits = fit$hits
     )
-  })
+    pos_i <- labels == rules$skeleton[[i]]
+    grp_pos[, i] <- as.double(tabulate(gi[pos_i], n_grp))
+    grp_tp[, i] <- as.double(tabulate(gi[h_i & pos_i], n_grp))
+    grp_fp[, i] <- as.double(tabulate(gi[h_i & !pos_i], n_grp))
+  }
   n_boot <- as.integer(p$control$n_boot)
-  boot <- matrix(NA_real_, nrow = nrow(rules), ncol = n_boot)
+  weights <- matrix(0.0, nrow = n_grp, ncol = n_boot)
   for (b in seq_len(n_boot)) {
-    rows <- unlist(
-      grp_rows[sample.int(length(grp_rows), replace = TRUE)],
-      use.names = FALSE
-    )
-    lab_b <- labels[rows]
-    n_rows <- length(rows)
-    for (i in seq_len(nrow(rules))) {
-      pos <- lab_b == rules$skeleton[[i]]
-      n_pos <- sum(pos)
-      if (n_pos == 0L || n_pos == n_rows) {
-        boot[i, b] <- NA_real_
-      } else {
-        h <- hits[[i]][rows]
-        boot[i, b] <- calc_mcc_vec(
-          sum(h & pos),
-          sum(h & !pos),
-          n_pos,
-          n_rows
-        )
-      }
+    weights[, b] <- tabulate(sample.int(n_grp, replace = TRUE), n_grp)
+  }
+  n_rows_b <- as.double(crossprod(grp_size, weights))
+  n_pos_mat <- crossprod(grp_pos, weights)
+  tp_mat <- crossprod(grp_tp, weights)
+  fp_mat <- crossprod(grp_fp, weights)
+  boot <- matrix(NA_real_, nrow = n_rules, ncol = n_boot)
+  if (n_rules > 0L) {
+    n_tot_mat <- matrix(n_rows_b, nrow = n_rules, ncol = n_boot, byrow = TRUE)
+    ok <- n_pos_mat > 0 & n_pos_mat < n_tot_mat
+    if (any(ok)) {
+      boot[ok] <- calc_mcc_counts_fast(
+        tp_mat[ok],
+        fp_mat[ok],
+        n_pos_mat[ok],
+        n_tot_mat[ok]
+      )
     }
   }
   ci <- apply(boot, 1L, function(x) {

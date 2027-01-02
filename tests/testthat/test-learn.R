@@ -570,3 +570,178 @@ testthat::test_that("learn_rules ignores NA labels consistently across modes", {
     empty_rule_table()
   )
 })
+
+testthat::test_that("DFS, BFS, and brute force agree on 6-key tie-break", {
+  labels <- c("A", "A", "A", "B", "B", "B")
+  hits <- list(
+    "100_frag" = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE),
+    "101_nl" = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE),
+    "200_frag" = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    "201_frag" = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    "300_nl" = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE)
+  )
+  cands <- names(hits)
+  dfs_res <- search_best_conjunction("A", cands, labels, hits, 3L, 4L)
+  dfs_tab <- summarize_best_queries(
+    candidates = dfs_res,
+    skeleton_counts = table(labels),
+    total_spectra = length(labels),
+    decimals = 4L,
+    dalton = 0.01,
+    ppm = 0,
+    intensity_min = 0,
+    emit_massql = FALSE
+  )
+  bfs_res <- prune_skeleton_bnb("A", cands, labels, hits, 3L, 4L, 6L)
+  bfs_tab <- summarize_best_queries(
+    candidates = bfs_res,
+    skeleton_counts = table(labels),
+    total_spectra = length(labels),
+    decimals = 4L,
+    dalton = 0.01,
+    ppm = 0,
+    intensity_min = 0,
+    emit_massql = FALSE
+  )
+  # Brute-force oracle over all non-empty subsets of size <= 3
+  all_subsets <- unlist(
+    lapply(1:3, function(k) utils::combn(cands, k, simplify = FALSE)),
+    recursive = FALSE
+  )
+  bf_tp <- vapply(
+    all_subsets,
+    function(cl) sum(Reduce(`&`, hits[cl]) & labels == "A"),
+    numeric(1L)
+  )
+  bf_fp <- vapply(
+    all_subsets,
+    function(cl) sum(Reduce(`&`, hits[cl]) & labels != "A"),
+    numeric(1L)
+  )
+  bf_tab <- summarize_best_queries(
+    candidates = list(
+      skeleton = rep("A", length(all_subsets)),
+      ions = all_subsets,
+      tp = bf_tp,
+      fp = bf_fp
+    ),
+    skeleton_counts = table(labels),
+    total_spectra = length(labels),
+    decimals = 4L,
+    dalton = 0.01,
+    ppm = 0,
+    intensity_min = 0,
+    emit_massql = FALSE
+  )
+  testthat::expect_identical(dfs_tab, bfs_tab)
+  testthat::expect_identical(dfs_tab, bf_tab)
+  testthat::expect_identical(dfs_tab$combined_ions, "200_frag")
+  testthat::expect_identical(dfs_tab$massql, "")
+})
+
+testthat::test_that("2-clause greedy DNF matches brute-force second clause", {
+  labels <- c(rep("A", 4L), rep("B", 4L))
+  hits <- list(
+    "10_frag" = c(TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    "20_frag" = c(FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
+    "30_frag" = c(FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE),
+    "40_nl" = c(FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)
+  )
+  p <- list(
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 4L,
+    intensity_min = 0,
+    ions_max = 2L,
+    n_skel_min = 2L,
+    n_spec_min = 1L,
+    mcc_min = 0,
+    precision_min = 0,
+    recall_min = 0,
+    zero_val = 0,
+    mrmr_redundancy_weight = 0.3,
+    verbose = FALSE,
+    feature_mode = "mz",
+    search = "exhaustive",
+    max_clauses = 2L,
+    precursor_range = FALSE,
+    report = "full",
+    validate = FALSE,
+    has_background = FALSE,
+    control = stq_control(list(max_nodes = 1e4))
+  )
+  ext <- extend_rule_dnf(
+    s = "A",
+    clauses = list("10_frag"),
+    cands = names(hits),
+    labels = labels,
+    hits = hits,
+    mask = rep(TRUE, length(labels)),
+    p = p
+  )
+  testthat::expect_identical(ext$mcc, 1.0)
+  testthat::expect_identical(
+    clauses_expression(ext$clauses),
+    "10_frag | 20_frag"
+  )
+})
+
+testthat::test_that("search_best_conjunction grows buffer past 16 ties", {
+  labels <- c("A", "A", "B", "B")
+  hits <- stats::setNames(
+    rep(list(c(TRUE, FALSE, FALSE, FALSE)), 20L),
+    sprintf("%d_frag", 101:120)
+  )
+  res <- search_best_conjunction("A", names(hits), labels, hits, 2L, 4L)
+  testthat::expect_identical(length(res$ions), 20L)
+  testthat::expect_true(res$complete)
+})
+
+testthat::test_that("learn_rules supports hoisted matrix and precursor_range", {
+  labels <- c("A", "A", "B", "B")
+  hits <- list(
+    "100_frag" = c(TRUE, TRUE, FALSE, FALSE),
+    "200_frag" = c(FALSE, FALSE, TRUE, TRUE)
+  )
+  mat <- matrix(
+    unlist(hits, use.names = FALSE),
+    nrow = 4L,
+    ncol = 2L,
+    dimnames = list(labels, names(hits))
+  )
+  p <- list(
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 4L,
+    intensity_min = 0,
+    ions_max = 2L,
+    n_skel_min = 2L,
+    n_spec_min = 1L,
+    mcc_min = 0,
+    precision_min = 0,
+    recall_min = 0,
+    zero_val = 0,
+    mrmr_redundancy_weight = 0.3,
+    verbose = FALSE,
+    feature_mode = "mz",
+    search = "mrmr",
+    max_clauses = 1L,
+    precursor_range = TRUE,
+    report = "full",
+    validate = FALSE,
+    has_background = FALSE,
+    control = stq_control(list())
+  )
+  r_default <- learn_rules(hits, labels, c(300, 300, 400, 400), p)
+  r_hoist <- learn_rules(
+    hits,
+    labels,
+    c(300, 300, 400, 400),
+    p,
+    base_hit_mat = mat,
+    emit_massql = FALSE
+  )
+  testthat::expect_identical(r_hoist$combined_ions, r_default$combined_ions)
+  testthat::expect_identical(r_hoist$mcc, r_default$mcc)
+  testthat::expect_identical(r_hoist$massql, character(nrow(r_hoist)))
+})

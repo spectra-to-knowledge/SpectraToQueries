@@ -1,3 +1,22 @@
+#' @name query-hits-internal
+#' @title Sorted-Index Ion Matching and Rule Evaluation Contracts
+#' @description Extracts plain R peak vectors from `Spectra`, parses `_frag` /
+#'   `_nl` tokens under strict numeric/suffix validation, and matches queries
+#'   against globally sorted peak and neutral-loss indices.
+#' @details
+#'   * Fragment match: spectrum hits `f_frag` iff it contains a finite positive-
+#'     intensity peak `p` with `|p - f| <= dalton + f * ppm / 1e6`.
+#'   * Neutral-loss match: spectrum with finite `precursorMz = P` hits `n_nl`
+#'     iff `P - n > 0` and it contains a peak `p` with
+#'     `|p - (P - n)| <= dalton + n * ppm / 1e6`, matching MassQL `MS2NL`.
+#'   * Window padding `search_window_pad()` prevents boundary misses from
+#'     IEEE-754 subtraction noise during binary search (`findInterval()`).
+#'   * Complexity: `O(P log P + M log P + H)` for `P` total peaks, `M` unique
+#'     query ions, and `H` peak hits; memory `O(P + M * N)`.
+#' @keywords internal
+#' @noRd
+NULL
+
 #' @title Prepare spectra data for querying
 #' @param spectra Spectra object
 #' @param intensity_min Relative intensity threshold in `[0, 100]` (percent of
@@ -267,6 +286,7 @@ precursor_range_mask <- function(precursor_mz, prec_range) {
 #' @keywords internal
 #' @noRd
 rule_hits <- function(clauses, prec_range, qd, dalton, ppm, hits = NULL) {
+  check_query_data_contract(qd)
   n <- length(qd$mz)
   if (length(clauses) == 0L) {
     return(logical(n))

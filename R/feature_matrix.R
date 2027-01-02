@@ -1,3 +1,19 @@
+#' @name feature-matrix-internal
+#' @title Feature Matrix Construction and Analytical m/z Refinement
+#' @description Constructs spectra-by-m/z matrices (shared-grid dense fast path
+#'   and sparse scatter-sum fallback), refines column m/z values against
+#'   consensus centroids, and collapses rounded collisions.
+#' @details
+#'   * `refine_feature_mzs()` searches sorted consensus peaks using the exact
+#'     analytical per-column half-width `(dalton + c * rho) / (1 - rho) + pad`
+#'     (`rho = ppm / 1e6 < 1`) from `mz_tolerance_upper_bound()`, falling back
+#'     to the global maximum tolerance when `rho >= 1`.
+#'   * Complexity: `O(P + C log K)` for `P` total peaks, `C` columns, and `K`
+#'     consensus peaks; memory `O(N * C)` dense double matrix.
+#' @keywords internal
+#' @noRd
+NULL
+
 #' @title Assign values into a numeric matrix, summing duplicate linear indices
 #' @keywords internal
 #' @noRd
@@ -181,8 +197,13 @@ refine_feature_mzs <- function(
 
   if (length(all_mzs) > 0L) {
     tolerance_vec <- mz_tolerance(all_mzs, dalton, ppm)
-    max_tol <- max(tolerance_vec)
-    search_tol <- max_tol + search_window_pad(max(abs(all_mzs)))
+    half_w <- mz_tolerance_upper_bound(old_colnames, dalton, ppm)
+    if (all(is.finite(half_w))) {
+      pad <- search_window_pad(pmax(abs(old_colnames), half_w))
+      search_tol <- half_w + pad
+    } else {
+      search_tol <- max(tolerance_vec) + search_window_pad(max(abs(all_mzs)))
+    }
     left_bounds <- pmax(1L, findInterval(old_colnames - search_tol, all_mzs))
     right_bounds <- findInterval(old_colnames + search_tol, all_mzs)
     # Match compute_consensus_peaks() w + 1 weights,

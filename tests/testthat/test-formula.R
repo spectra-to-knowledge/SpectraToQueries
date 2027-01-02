@@ -558,3 +558,110 @@ testthat::test_that("window_formula_labels checks tolerance and NL sign", {
     testthat::expect_identical(w_hit, m_hit)
   }
 })
+
+testthat::test_that("subformula RDBE tie-break favors even-electron ions", {
+  # C4H2N+ (RDBE = 4.5, even-electron) vs H4N2O2+ (RDBE = 0.0, odd-electron)
+  # are adjacent subformulas of C4H8N2O2+ with no candidates between them
+  ion <- list(counts = c(C = 4L, H = 8L, N = 2L, O = 2L), charge = 1L)
+  m_even <- formula_mass(c(C = 4L, H = 2L, N = 1L)) - electron_mass_da
+  m_odd <- formula_mass(c(H = 4L, N = 2L, O = 2L)) - electron_mass_da
+  mid_mz <- (m_even + m_odd) / 2
+  ann <- annotate_peak_formulas(mid_mz, ion, ppm = 0, dalton = 0.01)
+  testthat::expect_identical(ann$formula, "C4H2N")
+
+  # Equal error and equal even-electron parity breaks ties by orig_idx:
+  # CHO+ (29.00219, orig = 17) vs HN2+ (29.01342, orig = 11)
+  m_cho <- formula_mass(c(C = 1L, H = 1L, O = 1L)) - electron_mass_da
+  m_hn2 <- formula_mass(c(H = 1L, N = 2L)) - electron_mass_da
+  ann_tie <- annotate_peak_formulas(
+    (m_cho + m_hn2) / 2,
+    ion,
+    ppm = 0,
+    dalton = 0.01
+  )
+  testthat::expect_identical(ann_tie$formula, "HN2")
+})
+
+testthat::test_that("windowed subformula search matches brute force", {
+  counts <- c(C = 6L, H = 8L, N = 2L, O = 2L, S = 1L, P = 1L, Cl = 1L)
+  ion <- list(counts = counts, charge = 1L)
+  enum <- enumerate_subformula_cores(counts)
+  peak_mz <- c(
+    formula_mass(c(C = 3L, H = 4L, N = 1L, O = 1L)) - electron_mass_da + 0.0003,
+    formula_mass(c(C = 4L, H = 4L, S = 1L)) - electron_mass_da - 0.0004,
+    formula_mass(c(C = 2L, H = 3L, Cl = 1L, O = 1L)) - electron_mass_da,
+    formula_mass(c(C = 1L, H = 4L, P = 1L, N = 1L)) - electron_mass_da + 0.0001
+  )
+  fast_ann <- annotate_peak_formulas(
+    peak_mz,
+    ion,
+    ppm = 15,
+    dalton = 0.003,
+    enum = enum
+  )
+
+  # Brute-force oracle scanning every core without findInterval windowing
+  h_max <- ion$counts[["H"]]
+  m_h <- element_masses_da[["H"]]
+  e_shift <- -electron_mass_da
+  prec_mass <- formula_mass(counts)
+  bf_rows <- list()
+  for (i in seq_along(peak_mz)) {
+    tol_i <- peak_mz[i] * 15 / 1e6 + 0.003
+    h_c <- round((peak_mz[i] - e_shift - enum$masses) / m_h)
+    theo_c <- h_c * m_h + enum$masses + e_shift
+    err_c <- abs(theo_c - peak_mz[i])
+    rdbe_c <- enum$rdbe0 - h_c / 2
+    valid <- (enum$nonempty | h_c > 0L) &
+      h_c >= 0 &
+      h_c <= h_max &
+      err_c <= tol_i &
+      rdbe_c >= -0.5
+    sc <- round(err_c, 9L) + ((rdbe_c %% 1) == 0) * 1e-12
+    sc[!valid] <- Inf
+    min_sc <- min(sc)
+    if (is.finite(min_sc)) {
+      tied <- which(sc == min_sc)
+      best <- tied[which.min(enum$orig_idx[tied])]
+      fc <- cbind(enum$cores[best, , drop = FALSE], H = as.integer(h_c[best]))
+      ic <- counts[colnames(fc)]
+      lc <- -sweep(fc, 2L, ic, "-")
+      if (any(lc != 0L)) {
+        fm <- as.numeric(fc %*% element_masses_da[colnames(fc)])
+        bf_rows[[length(bf_rows) + 1L]] <- data.frame(
+          peak = i,
+          formula = format_formula_matrix(fc),
+          mz_theo = theo_c[best],
+          loss_formula = format_formula_matrix(lc),
+          loss_mass = prec_mass - fm,
+          stringsAsFactors = FALSE
+        )
+      }
+    }
+  }
+  bf_ann <- do.call(rbind, bf_rows)
+  testthat::expect_identical(fast_ann, bf_ann)
+})
+
+testthat::test_that("discover_formula_ions skips peaks rounding to 0", {
+  df <- data.frame(
+    msLevel = 2L,
+    SKELETON = "A",
+    FORMULA = "CH2",
+    ADDUCT = "[M+H]+",
+    precursorMz = formula_mass(c(C = 1L, H = 3L)) - electron_mass_da
+  )
+  df$mz <- list(formula_mass(c(C = 1L, H = 2L)) - electron_mass_da)
+  df$intensity <- list(100)
+  d <- discover_formula_ions(
+    Spectra::Spectra(df),
+    decimals = -2L,
+    intensity_min = 0,
+    n_spec_min = 1L,
+    zero_val = 0,
+    formula_ppm = 10,
+    formula_dalton = 0.002
+  )
+  testthat::expect_identical(d$n_annotated, 1L)
+  testthat::expect_identical(d$ions, character(0))
+})

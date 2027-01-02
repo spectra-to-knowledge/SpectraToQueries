@@ -812,3 +812,175 @@ testthat::test_that("permutation_test_rules excludes failed null searches", {
   res <- with_seed(1L, permutation_test_rules(fit0, p0, 1:8))
   testthat::expect_lt(res$perm_p, 1)
 })
+
+testthat::test_that("structure_groups handles empty Spectra and union-find", {
+  empty_df <- data.frame(
+    msLevel = integer(0),
+    INCHIKEY = character(0),
+    INCHI = character(0),
+    SMILES = character(0)
+  )
+  empty_df$mz <- list()
+  empty_df$intensity <- list()
+  testthat::expect_identical(
+    structure_groups(Spectra::Spectra(empty_df)),
+    integer(0)
+  )
+
+  # Transitive links plus redundant edge (ru == rv) and reverse index order
+  df <- data.frame(
+    msLevel = rep(2L, 6L),
+    INCHIKEY = c(
+      "AAAAAAAAAAAAAA-1111",
+      "BBBBBBBBBBBBBB-1111",
+      "AAAAAAAAAAAAAA-2222",
+      "CCCCCCCCCCCCCC-1111",
+      "BBBBBBBBBBBBBB-2222",
+      "DDDDDDDDDDDDDD-1111"
+    ),
+    SMILES = c("S1", "S1", "S2", "S3", "S2", "S4")
+  )
+  df$mz <- rep(list(c(100)), 6L)
+  df$intensity <- rep(list(c(100)), 6L)
+  testthat::expect_identical(
+    structure_groups(Spectra::Spectra(df)),
+    c(1L, 1L, 1L, 2L, 1L, 3L)
+  )
+
+  # Force ru < rv branch: row 3 joins row 1 before SMILES links row 3 to row 2
+  df_rev <- data.frame(
+    msLevel = rep(2L, 3L),
+    INCHIKEY = c(
+      "AAAAAAAAAAAAAA-1111",
+      "BBBBBBBBBBBBBB-1111",
+      "AAAAAAAAAAAAAA-2222"
+    ),
+    SMILES = c(NA_character_, "X", "X")
+  )
+  df_rev$mz <- rep(list(c(100)), 3L)
+  df_rev$intensity <- rep(list(c(100)), 3L)
+  testthat::expect_identical(
+    structure_groups(Spectra::Spectra(df_rev)),
+    c(1L, 1L, 1L)
+  )
+})
+
+testthat::test_that("exact S_5 conditional permutation oracle matches", {
+  # 5 singleton groups: labels A, A, A, B, B -> 5! = 120 permutations
+  labels <- c("A", "A", "A", "B", "B")
+  groups <- 1:5
+  # Enumerate all 120 permutations of 1:5
+  perms <- function(x) {
+    if (length(x) <= 1L) {
+      return(list(x))
+    }
+    unlist(
+      lapply(seq_along(x), function(i) {
+        lapply(perms(x[-i]), function(rest) c(x[[i]], rest))
+      }),
+      recursive = FALSE
+    )
+  }
+  all_p <- perms(seq_len(5L))
+  testthat::expect_identical(length(all_p), 120L)
+
+  obs_mcc <- 1.0
+  hit_vec <- c(TRUE, TRUE, TRUE, FALSE, FALSE)
+  n_elig <- 0L
+  n_exc <- 0L
+  for (ord in all_p) {
+    lab_p <- labels[ord]
+    pos_p <- lab_p == "A"
+    if (sum(pos_p) >= 2L) {
+      n_elig <- n_elig + 1L
+      m_p <- calc_mcc_counts_fast(
+        as.double(sum(hit_vec & pos_p)),
+        as.double(sum(hit_vec & !pos_p)),
+        as.double(sum(pos_p)),
+        5.0
+      )
+      if (m_p >= obs_mcc - 1e-12) {
+        n_exc <- n_exc + 1L
+      }
+    }
+  }
+  # 3! * 2! = 12 exact-matching permutations out of 120 eligible
+  testthat::expect_identical(n_elig, 120L)
+  testthat::expect_identical(n_exc, 12L)
+  testthat::expect_equal(
+    (1 + n_exc) / (n_elig + 1),
+    13 / 121,
+    tolerance = 1e-15
+  )
+})
+
+testthat::test_that("with_seed restores RNGkind and .Random.seed", {
+  old_kind <- RNGkind()
+  on.exit(do.call(RNGkind, as.list(old_kind)), add = TRUE)
+  RNGkind("L'Ecuyer-CMRG")
+  set.seed(42L)
+  seed_before <- .Random.seed
+  val <- with_seed(7L, sample.int(100L, 5L))
+  testthat::expect_identical(.Random.seed, seed_before)
+  testthat::expect_identical(RNGkind()[1L], "L'Ecuyer-CMRG")
+  testthat::expect_identical(length(val), 5L)
+})
+
+testthat::test_that("BLAS bootstrap matches reference loop bit-for-bit", {
+  labels <- c("A", "A", "A", "B", "B", "B")
+  groups <- c(2L, 1L, 2L, 3L, 1L, 3L)
+  hits <- list("100_frag" = c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE))
+  rules <- data.frame(
+    skeleton = "A",
+    mcc = 0.3333,
+    combined_ions = "100_frag",
+    massql = "",
+    prec_lo = NA_real_,
+    prec_hi = NA_real_,
+    stringsAsFactors = FALSE
+  )
+  rules$clauses <- list("100_frag")
+  fit <- list(
+    rules = rules,
+    qd = list(
+      mz = rep(list(100), 6L),
+      precursor_mz = rep(300, 6L),
+      skeleton = labels
+    ),
+    hits = hits
+  )
+  p <- list(
+    dalton = 0.01,
+    ppm = 0,
+    decimals = 4L,
+    control = stq_control(list(n_boot = 50L))
+  )
+  blas_ci <- with_seed(99L, bootstrap_rules(fit, p, groups))
+  # Reference row-resampling loop
+  grp_rows <- split(seq_along(labels), groups)
+  ref_boot <- with_seed(99L, {
+    out <- numeric(50L)
+    for (b in seq_len(50L)) {
+      rows <- unlist(
+        grp_rows[sample.int(length(grp_rows), replace = TRUE)],
+        use.names = FALSE
+      )
+      pos <- labels[rows] == "A"
+      n_pos <- sum(pos)
+      if (n_pos == 0L || n_pos == length(rows)) {
+        out[b] <- NA_real_
+      } else {
+        h <- hits[["100_frag"]][rows]
+        out[b] <- calc_mcc_vec(
+          sum(h & pos),
+          sum(h & !pos),
+          n_pos,
+          length(rows)
+        )
+      }
+    }
+    stats::quantile(out, probs = c(0.025, 0.975), names = FALSE, na.rm = TRUE)
+  })
+  testthat::expect_identical(blas_ci$mcc_ci_lo, round(ref_boot[1L], 4L))
+  testthat::expect_identical(blas_ci$mcc_ci_hi, round(ref_boot[2L], 4L))
+})

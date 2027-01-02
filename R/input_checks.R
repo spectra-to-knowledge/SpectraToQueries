@@ -1,3 +1,22 @@
+#' @name input-checks-internal
+#' @title Input Validation and Domain Contracts
+#' @description Enforces scalar parameter domains, tolerance semantics, and
+#'   internal query-data contracts across the pipeline. All validation failures
+#'   raise condition class `stq_input_error`.
+#' @details
+#'   * Tolerance window: `tol(mz) = dalton + mz * ppm / 1e6` with `dalton >= 0`,
+#'     `ppm >= 0`, and `intensity_min` in `[0, 100]`.
+#'   * Analytical inverse bound: when `|m - c| <= dalton + m * ppm / 1e6` and
+#'     `rho = ppm / 1e6 < 1`, `m` lies within
+#'     `c +/- ((dalton + c * rho) / (1 - rho))`.
+#'   * Relative intensity conversion multiplies before dividing when
+#'     `max_int <= .Machine$double.xmax / 100` to preserve exact closed
+#'     integer percentage thresholds without double overflow.
+#'   * Complexity: `O(1)` per scalar guard and `O(1)` per contract check.
+#' @keywords internal
+#' @noRd
+NULL
+
 default_mrmr_redundancy_weight <- 0.3
 consensus_weight_offset <- 1.0
 search_pad_rel_eps <- 1e-9
@@ -158,6 +177,39 @@ validate_stq_inputs <- function(
 #' @noRd
 mz_tolerance <- function(mz, dalton, ppm) {
   dalton + mz * (ppm / 1e6)
+}
+
+#' @title Analytical inverse tolerance half-width for a reference m/z
+#' @description Returns an upper bound `h` such that any peak `m` satisfying
+#'   `|m - c_mz| <= dalton + m * ppm / 1e6` lies in `[c_mz - h, c_mz + h]`
+#'   when `ppm < 1e6` (returns `Inf` when `ppm >= 1e6`).
+#' @keywords internal
+#' @noRd
+mz_tolerance_upper_bound <- function(c_mz, dalton, ppm) {
+  r <- ppm / 1e6
+  if (r >= 1) {
+    return(rep(Inf, length(c_mz)))
+  }
+  (dalton + c_mz * r) / (1 - r)
+}
+
+#' @title Verify internal query-data contract
+#' @keywords internal
+#' @noRd
+check_query_data_contract <- function(qd) {
+  ok <- is.list(qd) &&
+    is.list(qd$mz) &&
+    is.numeric(qd$precursor_mz) &&
+    length(qd$mz) == length(qd$precursor_mz)
+  if (!ok) {
+    abort_input(
+      paste(
+        "Internal query data must be a list with `mz` list and numeric",
+        "`precursor_mz` of equal length."
+      )
+    )
+  }
+  invisible(TRUE)
 }
 
 #' @title Normalize skeleton labels (trim whitespace, replace '+' with '.')

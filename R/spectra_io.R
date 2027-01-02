@@ -1,3 +1,18 @@
+#' @name spectra-io-internal
+#' @title Spectra I/O, Metadata Normalization, and Structure Grouping
+#' @description Handles dataset/MGF ingestion, TSV export, portable data-frame
+#'   conversion, and connected-component grouping by chemical structure.
+#' @details
+#'   * `structure_groups()` computes connected components over three equivalence
+#'     keys (InChIKey first block, InChI main `f/c/h` layers, and SMILES) using
+#'     pure-R integer union-find with path halving, union-by-minimum-index, and
+#'     final full path compression. Every component's root equals its smallest
+#'     spectrum index, preserving canonical `match(root, unique(root))` IDs.
+#'   * Complexity: `O(N * alpha(N))` time and `O(N)` integer memory.
+#' @keywords internal
+#' @noRd
+NULL
+
 #' @title Return empty query table
 #' @keywords internal
 #' @noRd
@@ -86,17 +101,47 @@ structure_groups <- function(spectra_obj) {
     inchi_skeleton_key(inchi),
     spectra_char_var(spectra_obj, c("SMILES", "smiles"))
   )
-  grp <- seq_along(inchi)
-  repeat {
-    previous <- grp
-    for (id in ids) {
-      known <- !is.na(id)
-      grp[known] <- stats::ave(grp[known], id[known], FUN = min)
+  n <- length(inchi)
+  if (n == 0L) {
+    return(integer(0))
+  }
+  parent <- seq_len(n)
+  for (id in ids) {
+    known <- which(!is.na(id))
+    if (length(known) < 2L) {
+      next
     }
-    if (identical(grp, previous)) {
-      return(match(grp, unique(grp)))
+    k_ids <- id[known]
+    first_pos <- match(k_ids, k_ids)
+    need_union <- which(first_pos != seq_along(known))
+    for (k in need_union) {
+      ru <- known[k]
+      while (parent[ru] != ru) {
+        parent[ru] <- parent[parent[ru]]
+        ru <- parent[ru]
+      }
+      rv <- known[first_pos[k]]
+      while (parent[rv] != rv) {
+        parent[rv] <- parent[parent[rv]]
+        rv <- parent[rv]
+      }
+      if (ru != rv) {
+        if (ru < rv) {
+          parent[rv] <- ru
+        } else {
+          parent[ru] <- rv
+        }
+      }
     }
   }
+  for (i in seq_len(n)) {
+    r <- i
+    while (parent[r] != r) {
+      r <- parent[r]
+    }
+    parent[i] <- r
+  }
+  match(parent, unique(parent))
 }
 
 #' @title Fill non-finite precursorMz values from PRECURSOR_MZ metadata

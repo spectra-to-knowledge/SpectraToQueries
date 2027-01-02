@@ -1,3 +1,22 @@
+#' @name learn-rules-internal
+#' @title Rule Learning, Exhaustive DFS BnB, and Greedy DNF Extension
+#' @description Orchestrates candidate discovery, per-class conjunction search
+#'   (mRMR + BFS BnB or exhaustive DFS BnB), optional precursor windows, and
+#'   greedy multi-clause DNF expansion.
+#' @details
+#'   * DFS admissibility with base hits: for a disjunction `B | C`, adding ion
+#'     `j` to `C` only shrinks free positives and free negatives. Thus
+#'     `round(MCC(tp_B + tp_free(C), fp_B), decimals)` upper-bounds every
+#'     superset extension of `C`. Tied nodes are expanded while
+#'     `next_depth <= best_len` so the canonical 6-key winner is never pruned.
+#'   * Storage: tying solutions accumulate in a doubling preallocated list
+#'     buffer (`st$buf_cap`, initially `16L`) to avoid quadratic copying.
+#'   * Deferred compilation: internal stages pass `emit_massql = FALSE` so
+#'     `to_massql()` compiles only final learned rules.
+#' @keywords internal
+#' @noRd
+NULL
+
 #' @title Reserved label for background (non-target) negative spectra
 #' @keywords internal
 #' @noRd
@@ -59,11 +78,18 @@ search_best_conjunction <- function(
   pos_mat <- hit_mat[free_pos, , drop = FALSE]
   neg_mat <- hit_mat[free_neg, , drop = FALSE]
 
+  n_pos_d <- as.numeric(n_pos)
+  n_tot_d <- as.numeric(n_total)
+  tp_b_d <- as.numeric(tp_b)
+  fp_b_d <- as.numeric(fp_b)
   score <- function(tp, fp) {
-    round(calc_mcc_vec(tp_b + tp, fp_b + fp, n_pos, n_total), decimals)
+    round(
+      calc_mcc_counts_fast(tp_b_d + tp, fp_b_d + fp, n_pos_d, n_tot_d),
+      decimals
+    )
   }
-  tp1 <- colSums(pos_mat)
-  fp1 <- colSums(neg_mat)
+  tp1 <- .colSums(pos_mat, nrow(pos_mat), m)
+  fp1 <- .colSums(neg_mat, nrow(neg_mat), m)
   mcc1 <- score(tp1, fp1)
   best <- max(mcc1)
 
@@ -72,25 +98,33 @@ search_best_conjunction <- function(
   st$best_len <- Inf
   st$nodes <- 0L
   st$complete <- TRUE
-  st$found <- list()
+  st$buf_cap <- 16L
+  st$found <- vector("list", st$buf_cap)
+  st$n_found <- 0L
   record <- function(idx, tp, fp, mcc) {
     if (mcc > st$best) {
       st$best <- mcc
       st$best_len <- length(idx)
-      st$found <- list()
+      st$n_found <- 0L
     }
     if (mcc >= st$best) {
       if (length(idx) < st$best_len) {
         st$best_len <- length(idx)
       }
-      st$found[[length(st$found) + 1L]] <- list(
+      n_f <- st$n_found + 1L
+      if (n_f > st$buf_cap) {
+        st$buf_cap <- st$buf_cap * 2L
+        length(st$found) <- st$buf_cap
+      }
+      st$found[[n_f]] <- list(
         ions = cands[idx],
-        tp = tp_b + tp,
-        fp = fp_b + fp
+        tp = tp_b_d + tp,
+        fp = fp_b_d + fp
       )
+      st$n_found <- n_f
     }
   }
-  for (j in seq_len(m)) {
+  for (j in which(mcc1 >= st$best)) {
     record(j, tp1[j], fp1[j], mcc1[j])
   }
 
@@ -105,14 +139,14 @@ search_best_conjunction <- function(
       return(invisible(NULL))
     }
     js <- (last + 1L):m
-    fp_v <- colSums(neg_mat[nh, js, drop = FALSE])
+    fp_v <- .colSums(neg_mat[nh, js, drop = FALSE], length(nh), length(js))
     keep <- fp_v < fp
     if (!any(keep)) {
       return(invisible(NULL))
     }
     js <- js[keep]
     fp_v <- fp_v[keep]
-    tp_v <- colSums(pos_mat[ph, js, drop = FALSE])
+    tp_v <- .colSums(pos_mat[ph, js, drop = FALSE], length(ph), length(js))
     keep <- tp_v > 0
     if (!any(keep)) {
       return(invisible(NULL))
@@ -121,14 +155,15 @@ search_best_conjunction <- function(
     fp_v <- fp_v[keep]
     tp_v <- tp_v[keep]
     mcc_v <- score(tp_v, fp_v)
-    for (r in seq_along(js)) {
+    hit_best <- which(mcc_v >= st$best)
+    for (r in hit_best) {
       record(c(idx, js[r]), tp_v[r], fp_v[r], mcc_v[r])
     }
     if (length(idx) + 1L >= max_ions) {
       return(invisible(NULL))
     }
     # Explore the most promising children first so the bound tightens early
-    ub_v <- score(tp_v, 0)
+    ub_v <- score(tp_v, numeric(length(tp_v)))
     next_depth <- length(idx) + 2L
     for (r in order(mcc_v, decreasing = TRUE)) {
       can_tie <- ub_v[r] == st$best && next_depth <= st$best_len
@@ -147,7 +182,7 @@ search_best_conjunction <- function(
   }
 
   if (max_ions > 1L) {
-    ub1 <- score(tp1, 0)
+    ub1 <- score(tp1, numeric(m))
     for (j in order(mcc1, decreasing = TRUE)) {
       if (
         fp1[j] > 0 &&
@@ -165,7 +200,7 @@ search_best_conjunction <- function(
     }
   }
 
-  found <- st$found
+  found <- st$found[seq_len(st$n_found)]
   list(
     skeleton = rep(s, length(found)),
     ions = lapply(found, `[[`, "ions"),
@@ -235,7 +270,8 @@ learn_conjunctions <- function(
   labels,
   p,
   only_groups = NULL,
-  merged_mat = NULL
+  merged_mat = NULL,
+  emit_massql = TRUE
 ) {
   if (is.null(merged_mat)) {
     cand_cols <- names(hits)
@@ -304,7 +340,8 @@ learn_conjunctions <- function(
     decimals = p$decimals,
     dalton = p$dalton,
     ppm = p$ppm,
-    intensity_min = p$intensity_min
+    intensity_min = p$intensity_min,
+    emit_massql = emit_massql
   )
   list(table = tab, cands = ions_list, complete = complete)
 }
@@ -396,9 +433,25 @@ extend_rule_dnf <- function(s, clauses, cands, labels, hits, mask, p) {
 #'   `prec_lo` / `prec_hi`, and logical `search_complete`.
 #' @keywords internal
 #' @noRd
-learn_rules <- function(hits, labels, precursor_mz, p) {
+learn_rules <- function(
+  hits,
+  labels,
+  precursor_mz,
+  p,
+  base_hit_mat = NULL,
+  emit_massql = TRUE
+) {
   if (!isTRUE(p$precursor_range)) {
-    res <- learn_conjunctions(hits, labels, p)
+    if (!is.null(base_hit_mat)) {
+      rownames(base_hit_mat) <- labels
+    }
+    res <- learn_conjunctions(
+      hits,
+      labels,
+      p,
+      merged_mat = base_hit_mat,
+      emit_massql = FALSE
+    )
     tab <- res$table
     ranges <- matrix(NA_real_, nrow = nrow(tab), ncol = 2L)
     cands <- res$cands
@@ -409,17 +462,27 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
       background_label()
     )
     groups <- sort(as.character(groups), method = "radix")
-    cand_cols <- names(hits)
-    base_hit_mat <- matrix(
-      unlist(hits, use.names = FALSE),
-      nrow = length(labels),
-      ncol = length(cand_cols),
-      dimnames = list(labels, cand_cols)
-    )
-    keep_cand <- colSums(base_hit_mat[!is.na(labels), , drop = FALSE]) >=
-      p$n_spec_min
-    base_hit_mat <- base_hit_mat[, keep_cand, drop = FALSE]
-    hits_cls <- hits[keep_cand]
+    if (is.null(base_hit_mat)) {
+      cand_cols <- names(hits)
+      base_hit_mat <- matrix(
+        unlist(hits, use.names = FALSE),
+        nrow = length(labels),
+        ncol = length(cand_cols),
+        dimnames = list(labels, cand_cols)
+      )
+      valid_lab <- !is.na(labels)
+      keep_cand <- .colSums(
+        base_hit_mat[valid_lab, , drop = FALSE],
+        sum(valid_lab),
+        ncol(base_hit_mat)
+      ) >=
+        p$n_spec_min
+      base_hit_mat <- base_hit_mat[, keep_cand, drop = FALSE]
+      hits_cls <- hits[keep_cand]
+    } else {
+      rownames(base_hit_mat) <- labels
+      hits_cls <- hits
+    }
     p_cls <- p
     p_cls$n_spec_min <- 1L
     parts <- lapply(groups, function(s) {
@@ -438,7 +501,14 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
         m_hits <- lapply(hits_cls, `&`, mask)
         m_mat <- base_hit_mat & mask
       }
-      res <- learn_conjunctions(m_hits, labels, p_cls, s, merged_mat = m_mat)
+      res <- learn_conjunctions(
+        m_hits,
+        labels,
+        p_cls,
+        s,
+        merged_mat = m_mat,
+        emit_massql = FALSE
+      )
       list(res = res, rng = rng)
     })
     tabs <- lapply(parts, function(x) x$res$table)
@@ -487,17 +557,21 @@ learn_rules <- function(hits, labels, precursor_mz, p) {
     tab <- tab[order(-tab$mcc, seq_len(n)), , drop = FALSE]
   }
   if (n > 0L) {
-    tab$massql <- to_massql(
-      tab$combined_ions,
-      dalton = p$dalton,
-      ppm = p$ppm,
-      intensity_min = p$intensity_min,
-      precursor_range = if (isTRUE(p$precursor_range)) {
-        cbind(tab$prec_lo, tab$prec_hi)
-      } else {
-        NULL
-      }
-    )
+    tab$massql <- if (isTRUE(emit_massql)) {
+      to_massql(
+        tab$combined_ions,
+        dalton = p$dalton,
+        ppm = p$ppm,
+        intensity_min = p$intensity_min,
+        precursor_range = if (isTRUE(p$precursor_range)) {
+          cbind(tab$prec_lo, tab$prec_hi)
+        } else {
+          NULL
+        }
+      )
+    } else {
+      character(n)
+    }
   }
   rownames(tab) <- NULL
   tab

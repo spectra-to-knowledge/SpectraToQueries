@@ -1,3 +1,26 @@
+#' @name search-combinations-internal
+#' @title Exact Branch-and-Bound Combination Search and 7-Key Rule Ranking
+#' @description Breadth-first Branch-and-Bound enumeration of candidate ion
+#'   conjunctions per class and deterministic tie-breaking summarization.
+#' @details
+#'   * Admissible zero-FP upper bound: adding an ion to a conjunction `C`
+#'     cannot increase `TP` (`TP(C & j) <= TP(C)`) and cannot decrease `TN`
+#'     below `N_neg` (`FP >= 0`). Since MCC is strictly non-decreasing in `TP`
+#'     (for `TP + FP <= N_pos` or at fixed `FP = 0`) and maximized at `FP = 0`
+#'     for any fixed `TP > 0`, `round(MCC(TP(C), 0), decimals)` upper-bounds
+#'     every strict superset of `C`. Any child failing to eliminate at least
+#'     one false positive (`FP(C & j) == FP(C)`) is strictly dominated.
+#'   * 7-key rule total order:
+#'     `(-round(MCC), n_ions, -MCC_raw, -precision, -n_frags, canonical_ions,`
+#'     `skeleton)`.
+#'     `summarize_best_queries()` pre-filters per skeleton to candidates tying
+#'     the best numeric 5-tuple before calling `canonical_ion_conjunction()`.
+#'   * Complexity: worst-case exponential in `ions_max`, heavily pruned in
+#'     practice; `.colSums()` eliminates `is.data.frame()` dispatch overhead.
+#' @keywords internal
+#' @noRd
+NULL
+
 #' @title Build positive/negative hit matrices and initial BnB frontier
 #' @keywords internal
 #' @noRd
@@ -32,8 +55,8 @@ init_bnb_state <- function(
     ncol = m
   )
 
-  kept_tp <- as.numeric(colSums(pos_mat))
-  kept_fp <- as.numeric(colSums(neg_mat))
+  kept_tp <- .colSums(pos_mat, n_pos, m)
+  kept_fp <- .colSums(neg_mat, n_neg, m)
   active <- lapply(seq_len(m), function(j) {
     list(
       idx = j,
@@ -45,7 +68,12 @@ init_bnb_state <- function(
     )
   })
   best_mcc <- max(round(
-    calc_mcc_vec(kept_tp, kept_fp, n_pos, total_spectra),
+    calc_mcc_counts_fast(
+      kept_tp,
+      kept_fp,
+      as.numeric(n_pos),
+      as.numeric(total_spectra)
+    ),
     decimals
   ))
 
@@ -77,7 +105,12 @@ filter_expandable_bnb_nodes <- function(
         node$tp > 0 &&
         node$fp > 0 &&
         round(
-          calc_mcc_vec(node$tp, 0.0, n_pos, total_spectra),
+          calc_mcc_counts_fast(
+            node$tp,
+            0.0,
+            as.numeric(n_pos),
+            as.numeric(total_spectra)
+          ),
           decimals
         ) >
           best_mcc
@@ -112,7 +145,11 @@ expand_bnb_level <- function(
   for (node in expandable) {
     cand_js <- (node$last + 1L):m
     nh <- node$nh
-    fp_vec <- colSums(neg_mat[nh, cand_js, drop = FALSE])
+    fp_vec <- .colSums(
+      neg_mat[nh, cand_js, drop = FALSE],
+      length(nh),
+      length(cand_js)
+    )
     # Prune if adding ion j fails to eliminate any false positives
     keep_fp <- fp_vec < node$fp
     if (!any(keep_fp)) {
@@ -122,7 +159,11 @@ expand_bnb_level <- function(
     fp_vec <- fp_vec[keep_fp]
 
     ph <- node$ph
-    tp_vec <- colSums(pos_mat[ph, cand_js, drop = FALSE])
+    tp_vec <- .colSums(
+      pos_mat[ph, cand_js, drop = FALSE],
+      length(ph),
+      length(cand_js)
+    )
     keep_tp <- tp_vec > 0
     if (!any(keep_tp)) {
       next
@@ -131,14 +172,16 @@ expand_bnb_level <- function(
     fp_vec <- fp_vec[keep_tp]
     tp_vec <- tp_vec[keep_tp]
 
+    n_pos_d <- as.numeric(n_pos)
+    n_tot_d <- as.numeric(total_spectra)
     mcc_vec <- round(
-      calc_mcc_vec(tp_vec, fp_vec, n_pos, total_spectra),
+      calc_mcc_counts_fast(tp_vec, fp_vec, n_pos_d, n_tot_d),
       decimals
     )
     best_mcc <- max(best_mcc, max(mcc_vec))
     ub_vec <- if (has_next_level) {
       round(
-        calc_mcc_vec(tp_vec, 0.0, n_pos, total_spectra),
+        calc_mcc_counts_fast(tp_vec, numeric(length(tp_vec)), n_pos_d, n_tot_d),
         decimals
       )
     } else {
@@ -325,7 +368,8 @@ summarize_best_queries <- function(
   decimals,
   dalton,
   ppm,
-  intensity_min
+  intensity_min,
+  emit_massql = TRUE
 ) {
   if (length(candidates$ions) == 0L) {
     return(empty_query_table())
@@ -333,11 +377,16 @@ summarize_best_queries <- function(
 
   skel_vec <- candidates$skeleton
   ions_vec <- candidates$ions
-  tp <- candidates$tp
-  fp <- candidates$fp
-  n_pos <- skeleton_counts[skel_vec]
+  tp <- as.numeric(candidates$tp)
+  fp <- as.numeric(candidates$fp)
+  n_pos <- as.numeric(unname(skeleton_counts[skel_vec]))
 
-  mcc_raw_vec <- calc_mcc_vec(tp, fp, n_pos, total_spectra)
+  mcc_raw_vec <- calc_mcc_counts_fast(
+    tp,
+    fp,
+    n_pos,
+    as.numeric(total_spectra)
+  )
   mcc_vec <- round(mcc_raw_vec, decimals)
   denom_prec <- tp + fp
   prec_vec <- numeric(length(denom_prec))
@@ -353,40 +402,64 @@ summarize_best_queries <- function(
     integer(1L)
   )
 
-  canonical_vec <- vapply(
-    ions_vec,
+  # Pre-filter per skeleton to candidates attaining the best numeric 5-tuple
+  # before formatting canonical ion strings
+  ord_num <- order(
+    skel_vec,
+    -mcc_vec,
+    n_ions_vec,
+    -mcc_raw_vec,
+    -prec_vec,
+    -n_frags_vec
+  )
+  first_skel <- !duplicated(skel_vec[ord_num])
+  rep_idx <- cumsum(first_skel)
+  lead_idx <- ord_num[first_skel][rep_idx]
+  tie_ok <- mcc_vec[ord_num] == mcc_vec[lead_idx] &
+    n_ions_vec[ord_num] == n_ions_vec[lead_idx] &
+    mcc_raw_vec[ord_num] == mcc_raw_vec[lead_idx] &
+    prec_vec[ord_num] == prec_vec[lead_idx] &
+    n_frags_vec[ord_num] == n_frags_vec[lead_idx]
+  surv <- ord_num[tie_ok]
+
+  canonical_surv <- vapply(
+    ions_vec[surv],
     canonical_ion_conjunction,
     character(1L),
     USE.NAMES = FALSE
   )
 
-  # Rank by rounded MCC, parsimony, unrounded MCC, precision, fragments,
-  # canonical ion conjunction, and skeleton name
-  ord <- order(
-    -mcc_vec,
-    n_ions_vec,
-    -mcc_raw_vec,
-    -prec_vec,
-    -n_frags_vec,
-    canonical_vec,
-    skel_vec
+  # Final 7-key total order: rounded MCC, parsimony, unrounded MCC, precision,
+  # fragments, canonical ion conjunction, and skeleton name
+  ord_win <- order(
+    -mcc_vec[surv],
+    n_ions_vec[surv],
+    -mcc_raw_vec[surv],
+    -prec_vec[surv],
+    -n_frags_vec[surv],
+    canonical_surv,
+    skel_vec[surv]
   )
-  skel_vec <- skel_vec[ord]
-  mcc_vec <- mcc_vec[ord]
-  canonical_vec <- canonical_vec[ord]
-
-  first <- !duplicated(skel_vec)
-  combined_vec <- canonical_vec[first]
-  data.frame(
-    skeleton = skel_vec[first],
-    mcc = mcc_vec[first],
-    combined_ions = combined_vec,
-    massql = to_massql(
+  win_idx <- surv[ord_win]
+  win_canon <- canonical_surv[ord_win]
+  first_win <- !duplicated(skel_vec[win_idx])
+  final_idx <- win_idx[first_win]
+  combined_vec <- win_canon[first_win]
+  massql_vec <- if (isTRUE(emit_massql)) {
+    to_massql(
       combined_vec,
       dalton = dalton,
       ppm = ppm,
       intensity_min = intensity_min
-    ),
+    )
+  } else {
+    character(length(combined_vec))
+  }
+  data.frame(
+    skeleton = skel_vec[final_idx],
+    mcc = mcc_vec[final_idx],
+    combined_ions = combined_vec,
+    massql = massql_vec,
     stringsAsFactors = FALSE
   )
 }

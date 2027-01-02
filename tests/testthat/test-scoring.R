@@ -1412,3 +1412,128 @@ testthat::test_that("tie-breaking is invariant to ion and candidate order", {
     testthat::expect_identical(perm_sum, base_sum)
   }
 })
+
+testthat::test_that("MCC handles extreme imbalance and double.xmax crossover", {
+  # Extreme imbalance: P = 1, N = 1e7
+  n_tot <- 1 + 1e7
+  testthat::expect_equal(
+    calc_mcc_vec(1.0, 0.0, 1.0, n_tot),
+    1.0,
+    tolerance = 1e-15
+  )
+  testthat::expect_equal(
+    calc_mcc_vec(1.0, 1.0, 1.0, n_tot),
+    sqrt(0.5 * (1e7 - 1) / 1e7),
+    tolerance = 1e-14
+  )
+  testthat::expect_identical(calc_mcc_vec(0.0, 0.0, 1.0, n_tot), 0.0)
+
+  # Denominator-only overflow (count ~ 1e80 > double.xmax^(1/4))
+  c80 <- 1e80
+  testthat::expect_equal(
+    calc_mcc_counts_fast(c80, 0.0, c80, 2 * c80),
+    1.0,
+    tolerance = 1e-15
+  )
+  testthat::expect_equal(
+    calc_mcc_counts_fast(0.0, c80, c80, 2 * c80),
+    -1.0,
+    tolerance = 1e-15
+  )
+
+  # Full numerator + denominator overflow (count ~ 1e155 and 1e307)
+  for (sc in c(1e155, 1e307)) {
+    testthat::expect_equal(
+      calc_mcc_counts_fast(sc, 0.0, sc, 2 * sc),
+      1.0,
+      tolerance = 1e-15
+    )
+    testthat::expect_equal(
+      calc_mcc_counts_fast(0.0, sc, sc, 2 * sc),
+      -1.0,
+      tolerance = 1e-15
+    )
+    half_sc <- sc / 2
+    testthat::expect_equal(
+      calc_mcc_counts_fast(half_sc, half_sc, sc, 2 * sc),
+      0.0,
+      tolerance = 1e-15
+    )
+  }
+
+  # Equal-length finite-double fast path matches general path
+  tp_d <- c(0, 1, 3, 4)
+  fp_d <- c(0, 2, 1, 0)
+  testthat::expect_identical(
+    calc_mcc_vec(tp_d, fp_d, c(4, 4, 4, 4), c(10, 10, 10, 10)),
+    calc_mcc_counts_fast(tp_d, fp_d, c(4, 4, 4, 4), c(10, 10, 10, 10))
+  )
+})
+
+testthat::test_that("BnB zero-FP bound is admissible across N <= 12 grid", {
+  # Exhaustive check over all (N, P, tp, fp) with N <= 12 and MCC(tp, fp) >= 0
+  for (n_tot in 2L:12L) {
+    for (p_cnt in seq_len(n_tot - 1L)) {
+      neg_cnt <- n_tot - p_cnt
+      for (tp in 0L:p_cnt) {
+        ub <- round(
+          calc_mcc_counts_fast(
+            as.double(tp),
+            0.0,
+            as.double(p_cnt),
+            as.double(n_tot)
+          ),
+          4L
+        )
+        for (tp_sub in 0L:tp) {
+          for (fp_sub in 0L:neg_cnt) {
+            val <- round(
+              calc_mcc_counts_fast(
+                as.double(tp_sub),
+                as.double(fp_sub),
+                as.double(p_cnt),
+                as.double(n_tot)
+              ),
+              4L
+            )
+            testthat::expect_true(ub >= val)
+          }
+        }
+      }
+    }
+  }
+})
+
+testthat::test_that("domain contracts and analytical tolerance edge paths", {
+  testthat::expect_error(
+    check_query_data_contract(list(mz = list(1), precursor_mz = c(1, 2))),
+    class = "stq_input_error"
+  )
+  testthat::expect_identical(
+    mz_tolerance_upper_bound(c(100, 200), 0.01, 1e6),
+    c(Inf, Inf)
+  )
+  # refine_feature_mzs() fallback path when ppm >= 1e6
+  df <- data.frame(
+    msLevel = c(2L, 2L),
+    SKELETON = c("A", "A"),
+    precursorMz = c(300, 300)
+  )
+  df$mz <- list(c(100.0, 150.0), c(100.1, 150.0))
+  df$intensity <- list(c(100, 50), c(100, 50))
+  sp <- Spectra::Spectra(df)
+  mat <- create_matrix(sp, name = sp$SKELETON)
+  ref <- refine_feature_mzs(mat, sp, dalton = 0.01, ppm = 1.5e6, decimals = 4L)
+  testthat::expect_identical(nrow(ref), 2L)
+
+  # compute_abs_phi_to_cols() when target column is constant but others vary
+  neg_m <- cbind(
+    c(TRUE, FALSE, TRUE, FALSE),
+    c(TRUE, TRUE, TRUE, TRUE),
+    c(FALSE, TRUE, TRUE, FALSE)
+  )
+  testthat::expect_identical(
+    compute_abs_phi_to_cols(neg_m, 2L),
+    matrix(0.0, nrow = 3L, ncol = 1L)
+  )
+})
